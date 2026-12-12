@@ -28,6 +28,10 @@
 
 从 Actions 运行页下载 `app-debug-apk` 即可安装。debug 包用 debug 签名，能装、能跑，但不能与 release 包互相覆盖升级。
 
+**触发规则**：只有代码变更才会跑构建。`**.md`、`docs/**`、`.scratch/**`、`NOTICE`、`LICENSE`
+的改动**不会触发**任何 workflow；`.github/workflows/**` 自身的改动仍会触发一次，用来校验工作流语法。
+一次提交里只要有一个非文档文件，就会正常构建——这是刻意的，避免"改了代码却没构建"。
+
 ## Release 签名
 
 release 必须用自己的 keystore，缺失时构建会明确失败（不会静默降级成 debug 签名）。
