@@ -1,0 +1,123 @@
+package com.um.decrypt.core
+
+import android.content.Context
+import android.net.Uri
+import com.um.decrypt.decrypt.AudioSniff
+import com.um.decrypt.decrypt.DecryptorRegistry
+import com.um.decrypt.model.DecryptTask
+import com.um.decrypt.model.TaskState
+import com.um.decrypt.output.OutputNaming
+import com.um.decrypt.output.SafOutput
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * 单任务执行器：识别 → 解密到临时文件 → 嗅探真实容器 → 写入 SAF。
+ *
+ * 解密先落 app 内部临时文件再做格式嗅探，是为了在创建输出文档之前就知道
+ * 真实扩展名；临时文件在 finally 中删除，绝不留残。
+ */
+class DecryptEngine(
+    private val context: Context,
+    private val output: SafOutput,
+) {
+
+    suspend fun process(task: DecryptTask, treeUri: Uri, onProgress: (Long) -> Unit): DecryptTask =
+        withContext(Dispatchers.IO) {
+            val startedAt = System.currentTimeMillis()
+            val inputUri = Uri.parse(task.uri)
+            var temp: File? = null
+            try {
+                val head = readHead(inputUri, SNIFF_BYTES)
+                    ?: throw UmException(ErrorCode.READ_FAILED)
+                val decryptor = DecryptorRegistry.find(head)
+                    ?: throw UmException(
+                        ErrorCode.UNSUPPORTED_FORMAT,
+                        "不支持的格式：${task.displayName}",
+                    )
+
+                temp = File.createTempFile("um-decrypt-", ".part", context.cacheDir)
+                var bytes = 0L
+                context.contentResolver.openInputStream(inputUri)?.use { input ->
+                    FileOutputStream(temp).use { out ->
+                        bytes = decryptor.decrypt(input, out, onProgress)
+                    }
+                } ?: throw UmException(ErrorCode.READ_FAILED)
+
+                val extension = AudioSniff.extensionOrThrow(readHeadFromFile(temp, 16))
+                val baseName = OutputNaming.baseNameOf(task.displayName)
+                val existing = output.existingNames(treeUri)
+                val finalName = OutputNaming.resolve(baseName, extension) { it in existing }
+                output.write(treeUri, finalName, mimeOf(extension), temp)
+
+                task.copy(
+                    state = TaskState.SUCCESS,
+                    errorCode = null,
+                    errorMessage = null,
+                    outputName = finalName,
+                    bytesWritten = bytes,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UmException) {
+                task.copy(
+                    state = TaskState.FAILED,
+                    errorCode = e.errorCode.code,
+                    errorMessage = e.message,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                )
+            } catch (e: Exception) {
+                val code = ErrorCode.fromThrowable(e)
+                task.copy(
+                    state = TaskState.FAILED,
+                    errorCode = code.code,
+                    errorMessage = e.message ?: code.message,
+                    durationMs = System.currentTimeMillis() - startedAt,
+                )
+            } finally {
+                temp?.delete()
+            }
+        }
+
+    private fun readHead(uri: Uri, count: Int): ByteArray? =
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(count)
+            var read = 0
+            while (read < count) {
+                val n = input.read(buffer, read, count - read)
+                if (n < 0) break
+                read += n
+            }
+            if (read < 8) null else buffer.copyOf(read)
+        }
+
+    private fun readHeadFromFile(file: File, count: Int): ByteArray =
+        file.inputStream().use { input ->
+            val buffer = ByteArray(count)
+            var read = 0
+            while (read < count) {
+                val n = input.read(buffer, read, count - read)
+                if (n < 0) break
+                read += n
+            }
+            buffer.copyOf(read)
+        }
+
+    private fun mimeOf(extension: String): String = when (extension) {
+        "mp3" -> "audio/mpeg"
+        "flac" -> "audio/flac"
+        "ogg" -> "audio/ogg"
+        "wav" -> "audio/wav"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        else -> "application/octet-stream"
+    }
+
+    private companion object {
+        const val SNIFF_BYTES = 64
+    }
+}

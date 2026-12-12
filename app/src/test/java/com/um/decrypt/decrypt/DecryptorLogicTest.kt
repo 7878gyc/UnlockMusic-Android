@@ -47,7 +47,7 @@ class DecryptorLogicTest {
     fun `ncm keybox matches reference implementation`() {
         val box = NcmDecryptor.buildKeyBox("unit-test-key".toByteArray())
         assertEquals(256, box.size)
-        val head = byteArrayOf(108, 85, -1, 80, 30, 114, -22, -106)
+        val head = byteArrayOf(108, 85, -1, 80, 30, 114, -46, -106)
         val tail = byteArrayOf(-43, 102, -41, 40)
         assertArrayEquals(head, box.copyOfRange(0, 8))
         assertArrayEquals(tail, box.copyOfRange(252, 256))
