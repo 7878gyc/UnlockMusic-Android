@@ -26,3 +26,7 @@ Status: ready-for-agent
 ## 依赖
 
 08、09。
+
+## 实现状态（2026-12-13）
+
+实现已合入，CI 绿；**待真机验证**：keyId 与 MMKV audioHash 是否一致。
