@@ -62,6 +62,32 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
 
+      - name: Send APK to Telegram
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 未配置，跳过 Telegram 通知"
+            exit 0
+          fi
+          APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)
+          if [ -z "$APK" ]; then
+            echo "没有找到 APK，跳过"
+            exit 0
+          fi
+          SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
+          CAPTION=$(printf 'UM-Android %s\n%s\n%s' "$SHORT_SHA" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$(basename "$APK")")
+          echo "sending $(basename "$APK")"
+          curl -sS --fail-with-body \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "caption=${CAPTION}" \
+            -F "document=@${APK}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
+          echo
+          echo "Telegram 通知完成"
+
       - name: Upload test report
         if: failure()
         uses: actions/upload-artifact@v4

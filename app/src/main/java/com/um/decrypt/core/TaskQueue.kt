@@ -69,7 +69,21 @@ class TaskQueue(
                         it.state == TaskState.PENDING || it.state == TaskState.RUNNING
                     } ?: break
                     update(next.id) { it.copy(state = TaskState.RUNNING) }
+                    TaskLog.add("INFO", "-", "开始处理 ${next.displayName}")
                     val result = engine.process(next, treeUri) { }
+                    if (result.state == TaskState.SUCCESS) {
+                        TaskLog.add(
+                            "INFO",
+                            "-",
+                            "${result.displayName} -> ${result.outputName} (${result.durationMs}ms)",
+                        )
+                    } else {
+                        TaskLog.add(
+                            "ERROR",
+                            result.errorCode.orEmpty(),
+                            "${result.displayName}: ${result.errorMessage.orEmpty()}",
+                        )
+                    }
                     update(next.id) { result }
                 }
             } finally {

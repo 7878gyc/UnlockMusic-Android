@@ -24,6 +24,7 @@ fun SettingsScreen(
     allowKeyDiskCache: Boolean,
     onRedactLogsChange: (Boolean) -> Unit,
     onAllowKeyDiskCacheChange: (Boolean) -> Unit,
+    onExportLogs: () -> Unit,
     onBack: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -45,6 +46,8 @@ fun SettingsScreen(
         )
 
         Spacer(Modifier.height(24.dp))
+        Button(onClick = onExportLogs) { Text("导出日志") }
+        Spacer(Modifier.height(8.dp))
         Button(onClick = onBack) { Text("返回") }
     }
 }

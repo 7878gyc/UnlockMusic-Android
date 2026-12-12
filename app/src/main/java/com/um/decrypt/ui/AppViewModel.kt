@@ -1,15 +1,20 @@
 package com.um.decrypt.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import com.um.decrypt.UmApp
+import com.um.decrypt.core.LogExporter
+import com.um.decrypt.core.TaskLog
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.EncryptedFormat
+import com.um.decrypt.service.DecryptService
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
@@ -57,16 +62,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resume() {
         val tree = outputTreeUri?.let { Uri.parse(it) } ?: return
+        val context = getApplication<Application>()
+        runCatching {
+            ContextCompat.startForegroundService(context, Intent(context, DecryptService::class.java))
+        }
         container.queue.resume(tree)
     }
 
-    fun cancel() = container.queue.cancel()
+    fun cancel() {
+        container.queue.cancel()
+        getApplication<Application>().stopService(Intent(getApplication(), DecryptService::class.java))
+    }
 
     fun retryFailed() = container.queue.retryFailed()
 
     fun clearFinished() = container.queue.clearFinished()
 
     fun removeAll() = container.queue.removeAll()
+
+    fun exportLogs(target: Uri) {
+        val context = getApplication<Application>()
+        val snapshot = tasks.value
+        val entries = TaskLog.snapshot()
+        runCatching {
+            context.contentResolver.openOutputStream(target, "w")?.use { out ->
+                LogExporter.writeZip(out, snapshot, entries, redactLogs)
+            }
+        }
+    }
 
     fun updateRedactLogs(value: Boolean) {
         container.settings.redactLogs = value

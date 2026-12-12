@@ -69,6 +69,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val exportLogs = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/zip"),
+        ) { uri ->
+            if (uri != null) vm.exportLogs(uri)
+        }
+
         Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
             Box(modifier = Modifier.padding(padding).fillMaxSize()) {
                 when (screen) {
@@ -92,6 +98,7 @@ class MainActivity : ComponentActivity() {
                         allowKeyDiskCache = vm.allowKeyDiskCache,
                         onRedactLogsChange = vm::updateRedactLogs,
                         onAllowKeyDiskCacheChange = vm::updateAllowKeyDiskCache,
+                        onExportLogs = { exportLogs.launch("um-android-logs.zip") },
                         onBack = { screen = Screen.Main },
                     )
 
