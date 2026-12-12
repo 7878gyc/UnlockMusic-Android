@@ -61,6 +61,30 @@ keytool -genkeypair -v \
 - 不做转码，输出扩展名按解密后的真实容器决定。
 - 音频正确性靠人工用真实样本验证；CI 只覆盖查表、掩码、命名等纯逻辑。
 
+## 构建产物推送到 Telegram
+
+CI 在 `assembleDebug` 之后会调用 Telegram Bot API，把 APK 发到指定会话。
+
+在仓库 **Settings → Secrets and variables → Actions** 添加两个 secret：
+
+| Secret 名 | 内容 |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) 创建的机器人 token（`/newbot` 获取） |
+| `TELEGRAM_CHAT_ID` | 接收文件的会话 id |
+
+取 `chat_id` 的步骤：
+
+1. 在 Telegram 里给这个机器人发一条任意消息；
+2. 浏览器打开 `https://api.telegram.org/bot<你的TOKEN>/getUpdates`；
+3. 在返回的 `result[0].message.chat.id` 里就是 `chat_id`（个人会话是正数，群组是负数）。
+
+行为约定：
+
+- 两个 secret 都没配时，该步骤自动跳过，不影响构建；
+- 发送失败只会在日志里报错，**不会把构建标红**（`continue-on-error`）；
+- Bot API 单文件上限 50 MB，当前 debug APK 约 16 MB；
+- 只上传 debug 包；release 包仍走本地签名流程。
+
 ## 许可
 
 本仓库移植了若干 MIT 项目中的解密算法，出处与声明见 [`NOTICE`](NOTICE)。仅供个人已购/已下载音乐的管理使用。
