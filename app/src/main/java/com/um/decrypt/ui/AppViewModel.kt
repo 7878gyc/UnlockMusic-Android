@@ -68,12 +68,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeAll() = container.queue.removeAll()
 
-    fun setRedactLogs(value: Boolean) {
+    fun updateRedactLogs(value: Boolean) {
         container.settings.redactLogs = value
         redactLogs = value
     }
 
-    fun setAllowKeyDiskCache(value: Boolean) {
+    fun updateAllowKeyDiskCache(value: Boolean) {
         container.settings.allowKeyDiskCache = value
         allowKeyDiskCache = value
     }

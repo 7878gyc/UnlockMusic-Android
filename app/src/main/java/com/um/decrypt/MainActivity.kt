@@ -90,8 +90,8 @@ class MainActivity : ComponentActivity() {
                     Screen.Settings -> SettingsScreen(
                         redactLogs = vm.redactLogs,
                         allowKeyDiskCache = vm.allowKeyDiskCache,
-                        onRedactLogsChange = vm::setRedactLogs,
-                        onAllowKeyDiskCacheChange = vm::setAllowKeyDiskCache,
+                        onRedactLogsChange = vm::updateRedactLogs,
+                        onAllowKeyDiskCacheChange = vm::updateAllowKeyDiskCache,
                         onBack = { screen = Screen.Main },
                     )
 
