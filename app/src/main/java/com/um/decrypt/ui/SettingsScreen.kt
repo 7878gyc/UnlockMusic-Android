@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,8 @@ fun SettingsScreen(
     allowKeyDiskCache: Boolean,
     onRedactLogsChange: (Boolean) -> Unit,
     onAllowKeyDiskCacheChange: (Boolean) -> Unit,
+    kugouClient: String,
+    onKugouClientChange: (String) -> Unit,
     onExportLogs: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -43,6 +46,24 @@ fun SettingsScreen(
             subtitle = "默认关闭；开启后用 Android Keystore 加密（M2 生效）",
             checked = allowKeyDiskCache,
             onCheckedChange = onAllowKeyDiskCacheChange,
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        Text("酷狗客户端", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "自动", "standard" to "标准版", "lite" to "概念版").forEach { (value, label) ->
+                if (kugouClient == value) {
+                    Button(onClick = { onKugouClientChange(value) }) { Text(label) }
+                } else {
+                    OutlinedButton(onClick = { onKugouClientChange(value) }) { Text(label) }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "自动探测依次尝试标准版与概念版；两版都装时读标准版。切换会清空已缓存的密钥。",
+            style = MaterialTheme.typography.bodySmall,
         )
 
         Spacer(Modifier.height(24.dp))

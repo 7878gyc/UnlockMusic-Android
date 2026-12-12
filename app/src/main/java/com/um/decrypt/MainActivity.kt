@@ -69,6 +69,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val importKeys = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) vm.importKeys(uri)
+        }
+
         val exportLogs = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/zip"),
         ) { uri ->
@@ -98,11 +104,20 @@ class MainActivity : ComponentActivity() {
                         allowKeyDiskCache = vm.allowKeyDiskCache,
                         onRedactLogsChange = vm::updateRedactLogs,
                         onAllowKeyDiskCacheChange = vm::updateAllowKeyDiskCache,
+                        kugouClient = vm.kugouClient,
+                        onKugouClientChange = vm::updateKugouClient,
                         onExportLogs = { exportLogs.launch("um-android-logs.zip") },
                         onBack = { screen = Screen.Main },
                     )
 
-                    Screen.Keys -> KeysScreen(onBack = { screen = Screen.Main })
+                    Screen.Keys -> KeysScreen(
+                        keyStatus = vm.keyStatus,
+                        keyCount = vm.keyCount,
+                        kugouClient = vm.kugouClient,
+                        onImport = { importKeys.launch(arrayOf("*/*")) },
+                        onRefresh = vm::refreshKeys,
+                        onBack = { screen = Screen.Main },
+                    )
                 }
             }
         }

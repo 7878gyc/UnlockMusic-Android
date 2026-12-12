@@ -8,6 +8,7 @@ enum class EncryptedFormat(val extension: String) {
     VPR("vpr"),
     KGE("kge"),
     KWM("kwm"),
+    KGG("kgg"),
     ;
 
     companion object {
@@ -16,6 +17,7 @@ enum class EncryptedFormat(val extension: String) {
             val lower = name.lowercase()
             return when {
                 lower.endsWith(".ncm") -> NCM
+                lower.endsWith(".kgg.flac") || lower.endsWith(".kgg") -> KGG
                 lower.endsWith(".kgm.flac") || lower.endsWith(".kgm") -> KGM
                 lower.endsWith(".kgma") -> KGMA
                 lower.endsWith(".vpr") -> VPR

@@ -23,6 +23,7 @@ import java.io.FileOutputStream
 class DecryptEngine(
     private val context: Context,
     private val output: SafOutput,
+    private val registry: DecryptorRegistry,
 ) {
 
     suspend fun process(task: DecryptTask, treeUri: Uri, onProgress: (Long) -> Unit): DecryptTask =
@@ -33,7 +34,7 @@ class DecryptEngine(
             try {
                 val head = readHead(inputUri, SNIFF_BYTES)
                     ?: throw UmException(ErrorCode.READ_FAILED)
-                val decryptor = DecryptorRegistry.find(head)
+                val decryptor = registry.find(head)
                     ?: throw UmException(
                         ErrorCode.UNSUPPORTED_FORMAT,
                         "不支持的格式：${task.displayName}",

@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import com.um.decrypt.UmApp
 import com.um.decrypt.core.LogExporter
 import com.um.decrypt.core.TaskLog
+import com.um.decrypt.core.UmException
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.EncryptedFormat
 import com.um.decrypt.service.DecryptService
@@ -37,14 +38,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var allowKeyDiskCache: Boolean by mutableStateOf(container.settings.allowKeyDiskCache)
         private set
 
+    var kugouClient: String by mutableStateOf(container.settings.kugouClient)
+        private set
+
+    var keyCount: Int by mutableStateOf(container.kugouKeys.cachedCount())
+        private set
+
+    var keyStatus: String by mutableStateOf("尚未读取密钥")
+        private set
+
     fun setOutputTree(uri: Uri) {
         container.settings.outputTreeUri = uri.toString()
         outputTreeUri = uri.toString()
     }
 
     fun importDocuments(uris: List<Uri>) {
-        val context = getApplication<Application>()
-        val resolver = context.contentResolver
+        val resolver = getApplication<Application>().contentResolver
         var skipped = 0
         val newTasks = uris.mapNotNull { uri ->
             val name = displayName(uri.toString()) ?: return@mapNotNull null
@@ -101,6 +110,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         allowKeyDiskCache = value
     }
 
+    fun updateKugouClient(value: String) {
+        container.settings.kugouClient = value
+        kugouClient = value
+        keyStatus = "已切换客户端，密钥缓存已清空"
+        container.kugouKeys.clearCache()
+        keyCount = 0
+    }
+
+    /** 通过 SAF 导入 MMKV（只读源文件，复制到应用缓存后解析）。 */
+    fun importKeys(uri: Uri) {
+        val context = getApplication<Application>()
+        runCatching {
+            val name = displayName(uri.toString()) ?: "mmkv"
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw UmException(com.um.decrypt.core.ErrorCode.READ_FAILED, "无法打开所选文件")
+            if (bytes.size > MAX_KEY_FILE) {
+                throw UmException(com.um.decrypt.core.ErrorCode.KEY_PARSE_FAILED, "密钥文件过大")
+            }
+            val count = container.kugouKeys.importMmkv(bytes, name)
+            keyCount = count
+            keyStatus = "已导入 $count 条密钥"
+        }.onFailure {
+            keyStatus = describe(it)
+        }
+    }
+
+    /** 主动尝试 root 读取；UI 上来一次，便于用户看到真实状态。 */
+    fun refreshKeys() {
+        runCatching { container.kugouKeys.keys() }
+            .onSuccess {
+                keyCount = it.size
+                keyStatus = "已读取 ${it.size} 条密钥（${container.kugouKeys.sourceLabel() ?: "未知来源"}）"
+            }
+            .onFailure { keyStatus = describe(it) }
+    }
+
+    private fun describe(t: Throwable): String = when (t) {
+        is UmException -> "${t.errorCode.code} ${t.message}"
+        else -> t.message ?: "未知错误"
+    }
+
     private fun displayName(uriString: String): String? {
         val uri = Uri.parse(uriString)
         val resolver = getApplication<Application>().contentResolver
@@ -111,5 +161,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return uri.lastPathSegment
+    }
+
+    private companion object {
+        const val MAX_KEY_FILE = 32 * 1024 * 1024
     }
 }

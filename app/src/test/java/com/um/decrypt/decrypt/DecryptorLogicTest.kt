@@ -107,6 +107,8 @@ class DecryptorLogicTest {
         assertEquals(EncryptedFormat.VPR, EncryptedFormat.fromFileName("d.vpr"))
         assertEquals(EncryptedFormat.KGE, EncryptedFormat.fromFileName("e.kge"))
         assertEquals(EncryptedFormat.KWM, EncryptedFormat.fromFileName("f.kwm"))
+        assertEquals(EncryptedFormat.KGG, EncryptedFormat.fromFileName("h.kgg"))
+        assertEquals(EncryptedFormat.KGG, EncryptedFormat.fromFileName("h.kgg.flac"))
         assertNull(EncryptedFormat.fromFileName("g.mp3"))
     }
 
@@ -122,6 +124,6 @@ class DecryptorLogicTest {
     @Test
     fun `decryptor registry rejects unknown magic`() {
         val bogus = ByteArray(64) { 0x11 }
-        assertNull(DecryptorRegistry.find(bogus))
+        assertNull(DecryptorRegistry().find(bogus))
     }
 }

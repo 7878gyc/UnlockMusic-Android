@@ -6,6 +6,10 @@ import com.um.decrypt.core.DecryptEngine
 import com.um.decrypt.core.SettingsStore
 import com.um.decrypt.core.TaskQueue
 import com.um.decrypt.core.TaskStore
+import com.um.decrypt.decrypt.DecryptorRegistry
+import com.um.decrypt.decrypt.KugouKggDecryptor
+import com.um.decrypt.keys.KeyVault
+import com.um.decrypt.keys.KugouKeyRepository
 import com.um.decrypt.output.SafOutput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +20,18 @@ class AppContainer(context: Context) {
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings: SettingsStore = SettingsStore(context)
     val safOutput: SafOutput = SafOutput(context)
-    val engine: DecryptEngine = DecryptEngine(context, safOutput)
+
+    val keyVault: KeyVault = KeyVault(context)
+    val kugouKeys: KugouKeyRepository = KugouKeyRepository(
+        settings = settings,
+        vault = keyVault,
+    )
+
+    val registry: DecryptorRegistry = DecryptorRegistry(
+        extra = listOf(KugouKggDecryptor(kugouKeys)),
+    )
+
+    val engine: DecryptEngine = DecryptEngine(context, safOutput, registry)
     val queue: TaskQueue = TaskQueue(TaskStore(context), engine, scope)
 }
 
