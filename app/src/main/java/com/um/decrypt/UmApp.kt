@@ -1,0 +1,31 @@
+package com.um.decrypt
+
+import android.app.Application
+import android.content.Context
+import com.um.decrypt.core.DecryptEngine
+import com.um.decrypt.core.SettingsStore
+import com.um.decrypt.core.TaskQueue
+import com.um.decrypt.core.TaskStore
+import com.um.decrypt.output.SafOutput
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** 极简手工 DI：一个进程一个容器，M1 不引入依赖注入框架。 */
+class AppContainer(context: Context) {
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings: SettingsStore = SettingsStore(context)
+    val safOutput: SafOutput = SafOutput(context)
+    val engine: DecryptEngine = DecryptEngine(context, safOutput)
+    val queue: TaskQueue = TaskQueue(TaskStore(context), engine, scope)
+}
+
+class UmApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}
