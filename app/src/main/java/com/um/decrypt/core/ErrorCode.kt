@@ -1,0 +1,60 @@
+package com.um.decrypt.core
+
+/**
+ * 稳定错误码（PRD 附录 B）。M1 即冻结，不允许后期补编号。
+ *
+ * 分组：1xxx 输入 / 2xxx 密钥 / 3xxx 解密 / 4xxx 输出 / 5xxx 系统。
+ */
+enum class ErrorCode(val code: String, val message: String) {
+    // 1xxx 输入
+    READ_FAILED("E1001", "无法读取输入文件"),
+    UNSUPPORTED_FORMAT("E1002", "不支持的格式"),
+    CORRUPT_HEADER("E1003", "文件头损坏或为空"),
+    NO_FILES_IN_DIR("E1004", "所选目录内无可处理文件"),
+    SAF_PERMISSION_LOST("E1005", "SAF 持久化权限获取失败"),
+
+    // 2xxx 密钥
+    ROOT_DENIED("E2001", "未获得 root 授权"),
+    KEY_PATH_MISSING("E2002", "密钥路径不存在"),
+    KEY_UNREADABLE("E2003", "密钥文件不可读（SELinux/权限）"),
+    KEY_PARSE_FAILED("E2004", "密钥解析失败"),
+    KEY_MISMATCH("E2005", "密钥与文件不匹配"),
+    IMPORT_LIB_INCOMPLETE("E2006", "导入库不完整或已损坏"),
+
+    // 3xxx 解密
+    HEADER_CHECK_FAILED("E3001", "加密头校验失败"),
+    MAGIC_MISMATCH("E3002", "解密后魔数不符"),
+    UNSUPPORTED_VARIANT("E3003", "不支持的子版本"),
+    DECRYPT_IO_ERROR("E3004", "解密过程中 IO 错误"),
+
+    // 4xxx 输出
+    OUTPUT_NOT_WRITABLE("E4001", "输出目录不可写"),
+    NAME_CONFLICT("E4002", "重名冲突未能解决"),
+    NO_SPACE("E4003", "磁盘空间不足"),
+
+    // 5xxx 系统
+    OUT_OF_MEMORY("E5001", "内存不足"),
+    TASK_INTERRUPTED("E5002", "任务被系统中断"),
+    UNKNOWN("E5003", "未知异常");
+
+    companion object {
+        private val byCode = entries.associateBy { it.code }
+
+        fun fromCode(code: String): ErrorCode? = byCode[code]
+
+        /** 把任意异常映射到错误码，未知异常统一 E5003。 */
+        fun fromThrowable(t: Throwable): ErrorCode = when (t) {
+            is OutOfMemoryError -> OUT_OF_MEMORY
+            is InterruptedException -> TASK_INTERRUPTED
+            is java.io.IOException -> DECRYPT_IO_ERROR
+            else -> UNKNOWN
+        }
+    }
+}
+
+/** 带错误码的领域异常。 */
+class UmException(
+    val errorCode: ErrorCode,
+    override val message: String = errorCode.message,
+    override val cause: Throwable? = null,
+) : Exception(message, cause)
