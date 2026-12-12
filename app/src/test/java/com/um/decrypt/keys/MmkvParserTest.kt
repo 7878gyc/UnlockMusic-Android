@@ -27,7 +27,7 @@ class MmkvParserTest {
     fun `skips null values`() {
         val out = ByteArrayOutputStream()
         val payload = ByteArrayOutputStream()
-        writeString(payload, "unused")
+        writeVarint(payload, 0)
         writeString(payload, "key-1")
         writeVarint(payload, 0) // null container
 
@@ -41,7 +41,7 @@ class MmkvParserTest {
 
     private fun buildMmkv(pairs: List<Pair<String, String>>): ByteArray {
         val payload = ByteArrayOutputStream()
-        writeString(payload, "unused")
+        writeVarint(payload, 0)
         for ((key, value) in pairs) {
             writeString(payload, key)
             val encodedValue = ByteArrayOutputStream().also { writeString(it, value) }.toByteArray()

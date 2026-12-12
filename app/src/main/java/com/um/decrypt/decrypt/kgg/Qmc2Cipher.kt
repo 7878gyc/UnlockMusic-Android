@@ -42,7 +42,7 @@ internal class MapCipher(private val key: ByteArray) : Qmc2Cipher {
             val shifted = if (shift == 0) {
                 value
             } else {
-                ((value shl shift) or (value ushr (8 - shift))) and 0xff
+                ((value shl shift) or (value ushr shift)) and 0xff
             }
             buffer[i] = (buffer[i].toInt() xor shifted).toByte()
         }
