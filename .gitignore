@@ -1,0 +1,24 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+.kotlin/
+
+# 签名与凭据（keystore 本身也应放在仓库外 ~/.android-signing/）
+*.jks
+*.keystore
+keystore.properties
+
+# 测试样本：受版权保护的音频，只留本地
+samples/
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+*.log
