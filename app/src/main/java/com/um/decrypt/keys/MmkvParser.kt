@@ -25,7 +25,7 @@ class MmkvParser(private val bytes: ByteArray) {
         require(bytes.size >= 4) { "MMKV file is too small" }
         val payload = readUInt32LE(0)
         require(payload > 0 && payload < MAX_PAYLOAD) { "MMKV payload length is invalid: $payload" }
-        length = 4 + payload
+        length = 4 + payload.toInt()
         require(length <= bytes.size) { "MMKV payload exceeds file size" }
         // 跳过开头的 unused string
         readInt()

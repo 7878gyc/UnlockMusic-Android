@@ -40,9 +40,15 @@ class RootKeyReader {
     private fun runCommand(suArgs: String, shellCommand: String): ByteArray? {
         return try {
             val args = suArgs.split(" ") + listOf(shellCommand)
-            val process = ProcessBuilder(args)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
+            val process = ProcessBuilder(args).start()
+
+            // stderr 单独抽干，避免管道写满导致子进程阻塞
+            Thread {
+                runCatching { process.errorStream.use { it.readBytes() } }
+            }.apply {
+                isDaemon = true
+                start()
+            }
 
             val watchdog = Thread {
                 if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
