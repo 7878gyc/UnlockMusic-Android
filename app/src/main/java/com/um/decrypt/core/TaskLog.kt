@@ -1,5 +1,6 @@
 package com.um.decrypt.core
 
+import java.net.URLDecoder
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
@@ -43,11 +44,16 @@ object TaskLog {
      * 只对 URI/路径生效；文件名本身是排障所需信息，不抹掉。
      */
     fun redactPath(value: String): String {
-        if (value.isBlank()) return value
-        val name = value.substringAfterLast('/').substringAfterLast('\\')
+        if (value.isBlank() || !looksLikePath(value)) return value
+        // content:// 里的斜杠是百分号编码的，先解码再取文件名
+        val decoded = runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+        val name = decoded.substringAfterLast('/').substringAfterLast('\\')
         if (name.isBlank()) return value
         return "<dir>/<hash8>/$name"
     }
+
+    private fun looksLikePath(value: String): Boolean =
+        value.startsWith("/") || value.contains("://") || value.startsWith("file:")
 
     fun format(entry: LogEntry, redact: Boolean): String {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(entry.timestamp))
