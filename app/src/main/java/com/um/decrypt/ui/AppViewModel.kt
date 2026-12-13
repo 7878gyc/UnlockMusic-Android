@@ -127,11 +127,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         stagedSkipped = 0
     }
 
-    fun setOverwriteExisting(value: Boolean) {
+    fun updateOverwriteExisting(value: Boolean) {
         overwriteExisting = value
     }
 
-    fun setDeleteSourceFile(value: Boolean) {
+    fun updateDeleteSourceFile(value: Boolean) {
         deleteSourceFile = value
     }
 

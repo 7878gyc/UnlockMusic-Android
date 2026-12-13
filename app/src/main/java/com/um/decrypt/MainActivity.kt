@@ -152,8 +152,8 @@ class MainActivity : ComponentActivity() {
                             onPickOutput = { pickDirectory.launch(null) },
                             onRemoveFile = vm::removeStaged,
                             onClearFiles = vm::clearStaged,
-                            onOverwriteChange = vm::setOverwriteExisting,
-                            onDeleteSourceChange = vm::setDeleteSourceFile,
+                            onOverwriteChange = vm::updateOverwriteExisting,
+                            onDeleteSourceChange = vm::updateDeleteSourceFile,
                             onStart = {
                                 if (vm.startBatch() != null) screen = Screen.History
                             },
