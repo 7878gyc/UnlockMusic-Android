@@ -119,6 +119,7 @@ class DecryptEngine(
     }
 
     private companion object {
-        const val SNIFF_BYTES = 64
+        // 必须 >= 0x4C：KGG 判定要读 0x44 的 idLength，64 字节不够会误判成"不支持"。
+        const val SNIFF_BYTES = 1024
     }
 }
