@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.um.decrypt.BuildConfig
 
 @Composable
 fun SettingsScreen(
@@ -68,7 +69,20 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
         Button(onClick = onExportLogs) { Text("导出日志") }
-        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        Text("关于", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "UM-Android ${BuildConfig.VERSION_NAME}（自用构建）",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "解密算法移植自 unlock-music、OpenConverter、MyKgmWasm（均为 MIT 许可），" +
+                "完整声明见仓库 NOTICE。本应用仅处理个人已购/已下载文件，不上传任何数据。",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        Spacer(Modifier.height(16.dp))
         Button(onClick = onBack) { Text("返回") }
     }
 }

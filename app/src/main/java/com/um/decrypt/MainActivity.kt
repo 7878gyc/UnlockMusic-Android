@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         onCancel = vm::cancel,
                         onRetryFailed = vm::retryFailed,
                         onClearFinished = vm::clearFinished,
+                        onClearFailed = vm::clearFailed,
                         onOpenSettings = { screen = Screen.Settings },
                         onOpenKeys = { screen = Screen.Keys },
                     )

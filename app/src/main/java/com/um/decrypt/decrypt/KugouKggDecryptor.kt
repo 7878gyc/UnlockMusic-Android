@@ -42,8 +42,7 @@ class KugouKggDecryptor(
         skipFully(source, header.headerLength - consumed)
         consumed = header.headerLength
 
-        val keys = keyRepository.keys()
-        val ekey = keys[header.keyId]
+        val ekey = keyRepository.keyFor(header.keyId)
             ?: throw UmException(
                 ErrorCode.KEY_MISMATCH,
                 "该歌曲在本机密钥表中没有 ekey（keyId=${header.keyId.take(8)}…）",
@@ -53,7 +52,7 @@ class KugouKggDecryptor(
             "INFO",
             "-",
             "KGG 头：headerLength=${header.headerLength} keyId=${header.keyId.take(8)}… " +
-                "密钥表=${keys.size} 条 ekey长度=${ekey.length}",
+                "密钥表=${keyRepository.cachedCount()} 条 ekey长度=${ekey.length}",
         )
 
         val candidates = buildCandidates(ekey)

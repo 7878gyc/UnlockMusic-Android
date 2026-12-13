@@ -101,6 +101,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearFinished() = container.queue.clearFinished()
 
+    fun clearFailed() = container.queue.clearFailed()
+
     fun removeAll() = container.queue.removeAll()
 
     fun exportLogs(target: Uri) {
@@ -166,20 +168,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshKuwoKeys() {
-        runCatching { container.kuwoKeys.keys() }
+        runCatching { container.kuwoKeys.refresh() }
             .onSuccess {
-                kuwoKeyCount = it.size
-                kuwoKeyStatus = "已读取 ${it.size} 条密钥（${container.kuwoKeys.sourceLabel() ?: "未知来源"}）"
+                kuwoKeyCount = container.kuwoKeys.cachedCount()
+                kuwoKeyStatus = "已读取：${it.describe()}（${container.kuwoKeys.sourceLabel() ?: "未知来源"}）"
             }
             .onFailure { kuwoKeyStatus = describe(it) }
     }
 
     /** 主动尝试 root 读取；UI 上来一次，便于用户看到真实状态。 */
     fun refreshKeys() {
-        runCatching { container.kugouKeys.keys() }
+        runCatching { container.kugouKeys.refresh() }
             .onSuccess {
-                keyCount = it.size
-                keyStatus = "已读取 ${it.size} 条密钥（${container.kugouKeys.sourceLabel() ?: "未知来源"}）"
+                keyCount = container.kugouKeys.cachedCount()
+                keyStatus = "已读取：${it.describe()}（${container.kugouKeys.sourceLabel() ?: "未知来源"}）"
             }
             .onFailure { keyStatus = describe(it) }
     }

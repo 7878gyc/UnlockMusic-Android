@@ -53,6 +53,12 @@ class TaskQueue(
         persist()
     }
 
+    /** 只清失败项；失败任务通常需要重新导入（授权已失效），留着只会污染队列。 */
+    fun clearFailed() {
+        _tasks.value = _tasks.value.filterNot { it.state == TaskState.FAILED }
+        persist()
+    }
+
     fun removeAll() {
         _tasks.value = emptyList()
         persist()
