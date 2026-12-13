@@ -8,100 +8,313 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.um.decrypt.BuildConfig
+import com.um.decrypt.ui.components.GlassCard
 
 @Composable
 fun SettingsScreen(
-    redactLogs: Boolean,
-    allowKeyDiskCache: Boolean,
-    onRedactLogsChange: (Boolean) -> Unit,
-    onAllowKeyDiskCacheChange: (Boolean) -> Unit,
+    outputLabel: String?,
+    rootStatus: String,
     kugouClient: String,
+    kugouKeyCount: Int,
+    kuwoKeyCount: Int,
+    allowKeyDiskCache: Boolean,
+    redactLogs: Boolean,
+    onPickOutputDir: () -> Unit,
+    onRefreshRoot: () -> Unit,
     onKugouClientChange: (String) -> Unit,
+    onOpenKugouKeys: () -> Unit,
+    onOpenKuwoKeys: () -> Unit,
+    onAllowKeyDiskCacheChange: (Boolean) -> Unit,
+    onRedactLogsChange: (Boolean) -> Unit,
     onExportLogs: () -> Unit,
-    onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("设置", style = MaterialTheme.typography.headlineSmall)
+    var pendingRedactOff by remember { mutableStateOf(false) }
+    var pendingKeyDiskOn by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Text("设置", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(16.dp))
 
-        SettingSwitch(
-            title = "日志导出脱敏",
-            subtitle = "路径替换为 <dir>/<hash8>/<文件名>",
-            checked = redactLogs,
-            onCheckedChange = onRedactLogsChange,
-        )
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        SettingSwitch(
-            title = "允许密钥加密落盘",
-            subtitle = "默认关闭；开启后用 Android Keystore 加密（M2 生效）",
-            checked = allowKeyDiskCache,
-            onCheckedChange = onAllowKeyDiskCacheChange,
-        )
+        GlassCard {
+            SettingRow(
+                icon = Icons.Rounded.Folder,
+                title = "默认输出目录",
+                value = outputLabel ?: "未选择",
+                onClick = onPickOutputDir,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Shield,
+                title = "Root 状态",
+                value = rootStatus,
+                onClick = onRefreshRoot,
+            )
+            RowDivider()
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Text("酷狗客户端", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("auto" to "自动", "standard" to "标准版", "lite" to "概念版").forEach { (value, label) ->
-                if (kugouClient == value) {
-                    Button(onClick = { onKugouClientChange(value) }) { Text(label) }
-                } else {
-                    OutlinedButton(onClick = { onKugouClientChange(value) }) { Text(label) }
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "酷狗客户端",
+                        modifier = Modifier.padding(start = 14.dp).weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("auto" to "自动", "standard" to "标准版", "lite" to "概念版").forEach { (value, label) ->
+                        if (kugouClient == value) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                onClick = { onKugouClientChange(value) },
+                            ) {
+                                Text(
+                                    label,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onKugouClientChange(value) },
+                                shape = RoundedCornerShape(50),
+                            ) { Text(label) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "自动探测依次尝试标准版与概念版；切换会清空已缓存密钥。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            RowDivider()
+
+            SettingRow(
+                icon = Icons.Rounded.Key,
+                title = "酷狗密钥管理",
+                value = "$kugouKeyCount 条",
+                onClick = onOpenKugouKeys,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Key,
+                title = "酷我密钥管理",
+                value = "$kuwoKeyCount 条",
+                onClick = onOpenKuwoKeys,
+            )
+            RowDivider()
+
+            SettingSwitchRow(
+                icon = Icons.Rounded.Lock,
+                title = "密钥加密落盘",
+                subtitle = "默认关闭；开启后用 Android Keystore 加密保存",
+                checked = allowKeyDiskCache,
+                onCheckedChange = { checked ->
+                    if (checked) pendingKeyDiskOn = true else onAllowKeyDiskCacheChange(false)
+                },
+            )
+            RowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.VisibilityOff,
+                title = "日志脱敏",
+                subtitle = "默认开启；路径替换为 <dir>/<hash8>/文件名",
+                checked = redactLogs,
+                onCheckedChange = { checked ->
+                    if (!checked) pendingRedactOff = true else onRedactLogsChange(true)
+                },
+            )
+            RowDivider()
+
+            SettingRow(
+                icon = Icons.Rounded.UploadFile,
+                title = "导出日志",
+                value = "ZIP（logs.txt + tasks.tsv）",
+                onClick = onExportLogs,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.Info,
+                title = "关于与许可证",
+                value = "",
+                onClick = onOpenAbout,
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "自动探测依次尝试标准版与概念版；两版都装时读标准版。切换会清空已缓存的密钥。",
-            style = MaterialTheme.typography.bodySmall,
-        )
 
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onExportLogs) { Text("导出日志") }
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Text("关于", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "UM-Android ${BuildConfig.VERSION_NAME}（自用构建）",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            "解密算法移植自 unlock-music、OpenConverter、MyKgmWasm（均为 MIT 许可），" +
-                "完整声明见仓库 NOTICE。本应用仅处理个人已购/已下载文件，不上传任何数据。",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Spacer(Modifier.height(80.dp))
+    }
 
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onBack) { Text("返回") }
+    if (pendingKeyDiskOn) {
+        AlertDialog(
+            onDismissRequest = { pendingKeyDiskOn = false },
+            title = { Text("开启密钥加密落盘？") },
+            text = {
+                Text(
+                    "开启后，从酷狗/酷我读到的密钥会用 Android Keystore 生成的 AES-256-GCM 密钥加密，" +
+                        "保存在应用私有目录，便于重启后免 root 使用。\n\n" +
+                        "注意：密钥仍只留在本机、不会上传；但设备获得 root 后，理论上仍可被提取。" +
+                        "如果你只在本次会话临时使用，建议保持关闭。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingKeyDiskOn = false
+                    onAllowKeyDiskCacheChange(true)
+                }) { Text("确认开启") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingKeyDiskOn = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (pendingRedactOff) {
+        AlertDialog(
+            onDismissRequest = { pendingRedactOff = false },
+            title = { Text("关闭日志脱敏？") },
+            text = {
+                Text(
+                    "关闭后导出的日志会包含：\n" +
+                        "· 完整的文件 URI 与文件名\n" +
+                        "· 输出目录路径\n" +
+                        "· 任务时间、耗时、错误码\n\n" +
+                        "这些信息足以还原你的音乐库结构。仅在排障时临时关闭，" +
+                        "导出后请自行保管，不要分享到公开位置。\n\n" +
+                        "密钥本身在任何情况下都不会写入日志。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRedactOff = false
+                    onRedactLogsChange(false)
+                }) { Text("仍要关闭") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRedactOff = false }) { Text("保持开启") }
+            },
+        )
     }
 }
 
 @Composable
-private fun SettingSwitch(
+private fun RowDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                title,
+                modifier = Modifier.padding(start = 14.dp).weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (value.isNotEmpty()) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                )
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.padding(end = 12.dp)) {
-            Text(title)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(modifier = Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }

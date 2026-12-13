@@ -53,6 +53,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var kuwoKeyStatus: String by mutableStateOf("尚未读取酷我密钥")
         private set
 
+    var rootStatus: String by mutableStateOf("未检测")
+        private set
+
     fun setOutputTree(uri: Uri) {
         container.settings.outputTreeUri = uri.toString()
         outputTreeUri = uri.toString()
@@ -165,6 +168,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             kuwoKeyCount = count
             kuwoKeyStatus = "已导入 $count 条酷我密钥"
         }.onFailure { kuwoKeyStatus = describe(it) }
+    }
+
+    fun refreshRootStatus() {
+        rootStatus = if (container.rootReader.probe()) {
+            "已授权（su -M 可用）"
+        } else {
+            "未授权或不可用"
+        }
     }
 
     fun refreshKuwoKeys() {

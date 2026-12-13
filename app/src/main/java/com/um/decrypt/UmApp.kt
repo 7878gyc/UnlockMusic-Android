@@ -11,6 +11,7 @@ import com.um.decrypt.decrypt.KugouKggDecryptor
 import com.um.decrypt.decrypt.KuwoDecryptor
 import com.um.decrypt.keys.KeyVault
 import com.um.decrypt.keys.KugouKeyRepository
+import com.um.decrypt.keys.RootKeyReader
 import com.um.decrypt.keys.KuwoKeyRepository
 import com.um.decrypt.output.SafOutput
 import kotlinx.coroutines.CoroutineScope
@@ -23,9 +24,12 @@ class AppContainer(context: Context) {
     val settings: SettingsStore = SettingsStore(context)
     val safOutput: SafOutput = SafOutput(context)
 
+    val rootReader: RootKeyReader = RootKeyReader()
+
     val kugouVault: KeyVault = KeyVault(context)
     val kugouKeys: KugouKeyRepository = KugouKeyRepository(
         settings = settings,
+        rootReader = rootReader,
         vault = kugouVault,
     )
 
@@ -36,6 +40,7 @@ class AppContainer(context: Context) {
     )
     val kuwoKeys: KuwoKeyRepository = KuwoKeyRepository(
         settings = settings,
+        rootReader = rootReader,
         vault = kuwoVault,
     )
 

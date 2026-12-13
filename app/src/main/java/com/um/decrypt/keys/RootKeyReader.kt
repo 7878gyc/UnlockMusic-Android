@@ -40,6 +40,12 @@ class RootKeyReader {
     fun read(variant: KugouClient): Result? =
         readFile(variant.mmkvPath, variant.mirrorMmkvPath, variant.name)
 
+    /** 只读探测：`su -M -c id` 是否成功。 */
+    fun probe(): Boolean {
+        val bytes = runCommand("su -M -c", "id")
+        return bytes != null && bytes.isNotEmpty()
+    }
+
     private fun runCommand(suArgs: String, shellCommand: String): ByteArray? {
         return try {
             val args = suArgs.split(" ") + listOf(shellCommand)
