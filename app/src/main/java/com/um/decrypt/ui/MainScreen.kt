@@ -54,8 +54,6 @@ fun HistoryScreen(
     onOpenBatch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var actionTarget by remember { mutableStateOf<DecryptTask?>(null) }
-
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -133,6 +131,8 @@ fun BatchDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var actionTarget by remember { mutableStateOf<DecryptTask?>(null) }
+
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
