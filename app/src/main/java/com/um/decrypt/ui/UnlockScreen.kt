@@ -35,7 +35,9 @@ import com.um.decrypt.ui.components.ShortcutRow
 fun UnlockScreen(
     outputLabel: String?,
     historySubtitle: String,
+    pendingCount: Int,
     onStartConversion: () -> Unit,
+    onResumePending: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,14 +91,17 @@ fun UnlockScreen(
 
             Spacer(Modifier.height(18.dp))
             Button(
-                onClick = onStartConversion,
+                onClick = if (pendingCount > 0) onResumePending else onStartConversion,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 ),
             ) {
-                Text("启动转换器  →", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (pendingCount > 0) "继续转换（$pendingCount 首待处理）" else "启动转换器  →",
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
         }
 

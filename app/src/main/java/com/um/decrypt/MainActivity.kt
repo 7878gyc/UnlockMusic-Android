@@ -136,7 +136,12 @@ class MainActivity : ComponentActivity() {
                         Screen.Unlock -> UnlockScreen(
                             outputLabel = vm.outputPathLabel,
                             historySubtitle = historySubtitle,
+                            pendingCount = batches.sumOf { it.pending },
                             onStartConversion = { screen = Screen.Prepare },
+                            onResumePending = {
+                                vm.retryPending()
+                                screen = Screen.History
+                            },
                             onOpenHistory = { screen = Screen.History },
                             onOpenSettings = { screen = Screen.Settings },
                         )
