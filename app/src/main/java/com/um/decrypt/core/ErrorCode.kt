@@ -46,6 +46,7 @@ enum class ErrorCode(val code: String, val message: String) {
         fun fromThrowable(t: Throwable): ErrorCode = when (t) {
             is OutOfMemoryError -> OUT_OF_MEMORY
             is InterruptedException -> TASK_INTERRUPTED
+            is SecurityException -> SAF_PERMISSION_LOST
             is java.io.IOException -> DECRYPT_IO_ERROR
             else -> UNKNOWN
         }

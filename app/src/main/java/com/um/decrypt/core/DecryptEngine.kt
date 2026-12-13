@@ -76,7 +76,11 @@ class DecryptEngine(
                 task.copy(
                     state = TaskState.FAILED,
                     errorCode = code.code,
-                    errorMessage = e.message ?: code.message,
+                    errorMessage = if (e is SecurityException) {
+                        "SAF 授权已失效，请重新导入该文件"
+                    } else {
+                        e.message ?: code.message
+                    },
                     durationMs = System.currentTimeMillis() - startedAt,
                 )
             } finally {

@@ -59,9 +59,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importDocuments(uris: List<Uri>) {
-        val resolver = getApplication<Application>().contentResolver
+        val app = getApplication<Application>()
+        val resolver = app.contentResolver
         var skipped = 0
         val newTasks = uris.mapNotNull { uri ->
+            // 队列会持久化任务，必须同时持久化读权限，否则进程重启后旧任务会 Permission Denial
+            runCatching {
+                resolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
             val name = displayName(uri.toString()) ?: return@mapNotNull null
             val format = EncryptedFormat.fromFileName(name)
             if (format == null) {
