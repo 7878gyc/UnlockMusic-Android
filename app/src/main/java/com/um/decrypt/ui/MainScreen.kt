@@ -81,7 +81,7 @@ private fun BatchCard(batch: DecryptBatch, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-        shadowElevation = 2.dp,
+        shadowElevation = 1.dp,
         onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(18.dp)) {

@@ -63,6 +63,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var allowKeyDiskCache: Boolean by mutableStateOf(container.settings.allowKeyDiskCache)
         private set
 
+    var concurrency: Int by mutableStateOf(container.settings.concurrency)
+        private set
+
     var kugouClient: String by mutableStateOf(container.settings.kugouClient)
         private set
 
@@ -167,7 +170,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         runCatching {
             ContextCompat.startForegroundService(context, Intent(context, DecryptService::class.java))
         }
-        container.queue.resume(Uri.parse(tree))
+        container.queue.resume(Uri.parse(tree), concurrency)
 
         stagedFiles = emptyList()
         stagedSkipped = 0
@@ -176,7 +179,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retryPending() {
         val tree = outputTreeUri?.let { Uri.parse(it) } ?: return
-        container.queue.resume(tree)
+        container.queue.resume(tree, concurrency)
+    }
+
+    fun updateConcurrency(value: Int) {
+        val clamped = value.coerceIn(1, 3)
+        container.settings.concurrency = clamped
+        concurrency = clamped
     }
 
     // ---- 密钥与设置 ----

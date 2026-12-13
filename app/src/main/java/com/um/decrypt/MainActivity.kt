@@ -181,6 +181,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Settings -> SettingsScreen(
                             outputLabel = vm.outputPathLabel,
                             rootStatus = vm.rootStatus,
+                            concurrency = vm.concurrency,
                             kugouClient = vm.kugouClient,
                             kugouKeyCount = vm.keyCount,
                             kuwoKeyCount = vm.kuwoKeyCount,
@@ -188,6 +189,7 @@ class MainActivity : ComponentActivity() {
                             redactLogs = vm.redactLogs,
                             onPickOutputDir = { pickDirectory.launch(null) },
                             onRefreshRoot = vm::refreshRootStatus,
+                            onConcurrencyChange = vm::updateConcurrency,
                             onKugouClientChange = vm::updateKugouClient,
                             onOpenKugouKeys = { screen = Screen.KeysKugou },
                             onOpenKuwoKeys = { screen = Screen.KeysKuwo },

@@ -17,6 +17,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_REDACT, true)
         set(value) = prefs.edit().putBoolean(KEY_REDACT, value).apply()
 
+    /** 并发解密任务数，1..3，默认 1。 */
+    var concurrency: Int
+        get() = prefs.getInt(KEY_CONCURRENCY, 1).coerceIn(1, MAX_CONCURRENCY)
+        set(value) = prefs.edit().putInt(KEY_CONCURRENCY, value.coerceIn(1, MAX_CONCURRENCY)).apply()
+
     /** 酷狗客户端：auto / standard / lite（PRD §5.6）。 */
     var kugouClient: String
         get() = prefs.getString(KEY_KUGOU_CLIENT, "auto") ?: "auto"
@@ -32,6 +37,8 @@ class SettingsStore(context: Context) {
         const val KEY_OUTPUT_TREE = "output_tree_uri"
         const val KEY_REDACT = "redact_logs"
         const val KEY_KEY_DISK = "allow_key_disk_cache"
+        const val KEY_CONCURRENCY = "concurrency"
+        const val MAX_CONCURRENCY = 3
         const val KEY_KUGOU_CLIENT = "kugou_client"
     }
 }

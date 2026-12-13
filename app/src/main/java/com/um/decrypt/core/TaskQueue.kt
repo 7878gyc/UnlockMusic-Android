@@ -9,7 +9,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 串行任务队列（PRD §5.3）。
@@ -37,6 +40,8 @@ class TaskQueue(
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
     private var job: Job? = null
+    private val claimMutex = Mutex()
+    private val claimedIds = mutableSetOf<String>()
 
     /** 新增一个批次（一次"启动转换器"）。 */
     fun addBatch(meta: BatchMeta, newTasks: List<DecryptTask>) {
@@ -51,38 +56,69 @@ class TaskQueue(
         persist()
     }
 
-    /** 从第一个未完成任务开始串行处理。重复调用无副作用。 */
-    fun resume(treeUri: Uri) {
+    /**
+     * 从第一个未完成任务开始处理。
+     *
+     * @param concurrency 同时解密的任务数（1..3）；重复调用无副作用
+     */
+    fun resume(treeUri: Uri, concurrency: Int = 1) {
         if (job?.isActive == true) return
+        val workers = concurrency.coerceIn(1, MAX_CONCURRENCY)
+        claimedIds.clear()
+
         job = scope.launch {
             _running.value = true
             try {
-                while (true) {
-                    val next = _tasks.value.firstOrNull {
-                        it.state == TaskState.PENDING || it.state == TaskState.RUNNING
-                    } ?: break
-                    update(next.id) { it.copy(state = TaskState.RUNNING) }
-                    TaskLog.add("INFO", "-", "开始处理 ${next.displayName}")
-                    val result = engine.process(next, treeUri) { }
-                    if (result.state == TaskState.SUCCESS) {
-                        TaskLog.add(
-                            "INFO",
-                            "-",
-                            "${result.displayName} -> ${result.outputName} (${result.durationMs}ms)",
-                        )
-                    } else {
-                        TaskLog.add(
-                            "ERROR",
-                            result.errorCode.orEmpty(),
-                            "${result.displayName}: ${result.errorMessage.orEmpty()}",
-                        )
+                coroutineScope {
+                    repeat(workers) {
+                        launch { workerLoop(treeUri) }
                     }
-                    update(next.id) { result }
                 }
             } finally {
                 _running.value = false
             }
         }
+    }
+
+    private suspend fun workerLoop(treeUri: Uri) {
+        while (true) {
+            val next = claimNext() ?: return
+            TaskLog.add("INFO", "-", "开始处理 ${next.displayName}")
+            val result = engine.process(next, treeUri) { }
+            if (result.state == TaskState.SUCCESS) {
+                TaskLog.add(
+                    "INFO",
+                    "-",
+                    "${result.displayName} -> ${result.outputName} (${result.durationMs}ms)",
+                )
+            } else {
+                TaskLog.add(
+                    "ERROR",
+                    result.errorCode.orEmpty(),
+                    "${result.displayName}: ${result.errorMessage.orEmpty()}",
+                )
+            }
+            update(next.id) { result }
+        }
+    }
+
+    /**
+     * 原子领取下一个任务。
+     *
+     * RUNNING 状态的任务在重启后也允许领取（崩溃恢复），但同一次运行内
+     * 由 [claimedIds] 防止被两个 worker 重复领取。
+     */
+    private suspend fun claimNext(): DecryptTask? = claimMutex.withLock {
+        val candidate = _tasks.value.firstOrNull {
+            (it.state == TaskState.PENDING || it.state == TaskState.RUNNING) && it.id !in claimedIds
+        } ?: return@withLock null
+
+        claimedIds.add(candidate.id)
+        _tasks.value = _tasks.value.map {
+            if (it.id == candidate.id) it.copy(state = TaskState.RUNNING) else it
+        }
+        persist()
+        candidate.copy(state = TaskState.RUNNING)
     }
 
     fun cancel() {
@@ -98,5 +134,9 @@ class TaskQueue(
 
     private fun persist() {
         store.save(_tasks.value, _batches.value)
+    }
+
+    private companion object {
+        const val MAX_CONCURRENCY = 3
     }
 }

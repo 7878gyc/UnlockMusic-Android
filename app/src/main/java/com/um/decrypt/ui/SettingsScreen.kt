@@ -46,6 +46,7 @@ import com.um.decrypt.ui.components.GlassCard
 fun SettingsScreen(
     outputLabel: String?,
     rootStatus: String,
+    concurrency: Int,
     kugouClient: String,
     kugouKeyCount: Int,
     kuwoKeyCount: Int,
@@ -53,6 +54,7 @@ fun SettingsScreen(
     redactLogs: Boolean,
     onPickOutputDir: () -> Unit,
     onRefreshRoot: () -> Unit,
+    onConcurrencyChange: (Int) -> Unit,
     onKugouClientChange: (String) -> Unit,
     onOpenKugouKeys: () -> Unit,
     onOpenKuwoKeys: () -> Unit,
@@ -88,6 +90,41 @@ fun SettingsScreen(
                 value = rootStatus,
                 onClick = onRefreshRoot,
             )
+            RowDivider()
+
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                Text("并发解密数", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 2, 3).forEach { n ->
+                        if (concurrency == n) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                onClick = { onConcurrencyChange(n) },
+                            ) {
+                                Text(
+                                    "$n",
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onConcurrencyChange(n) },
+                                shape = RoundedCornerShape(50),
+                            ) { Text("$n") }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "同时解密的任务数。1 最稳，3 最快；设备发热或解密大文件时建议 1–2。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             RowDivider()
 
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
