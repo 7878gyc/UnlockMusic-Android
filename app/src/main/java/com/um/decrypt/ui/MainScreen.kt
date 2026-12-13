@@ -19,16 +19,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.um.decrypt.model.DecryptBatch
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.TaskState
-import com.um.decrypt.output.SafPath
 import com.um.decrypt.ui.components.GlassCard
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -119,11 +116,6 @@ fun BatchDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val paths = remember(batch) {
-        batch?.tasks?.associate { it.id to SafPath.display(context, it.uri) }.orEmpty()
-    }
-
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -152,7 +144,7 @@ fun BatchDetailScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(batch.tasks, key = { it.id }) { task ->
-                FileRow(task, path = paths[task.id].orEmpty())
+                FileRow(task)
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -160,7 +152,7 @@ fun BatchDetailScreen(
 }
 
 @Composable
-private fun FileRow(task: DecryptTask, path: String) {
+private fun FileRow(task: DecryptTask) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -168,12 +160,6 @@ private fun FileRow(task: DecryptTask, path: String) {
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(task.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                path,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Spacer(Modifier.height(4.dp))
             Text(
                 stateLabel(task),

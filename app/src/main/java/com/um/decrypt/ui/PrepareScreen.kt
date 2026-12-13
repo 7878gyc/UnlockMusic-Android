@@ -15,12 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.um.decrypt.model.EncryptedFormat
+import com.um.decrypt.ui.components.FlatButton
+import com.um.decrypt.ui.components.FlatOutlinedButton
 import com.um.decrypt.ui.components.GlassCard
 
 /**
@@ -93,9 +93,9 @@ fun PrepareScreen(
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onPickFiles, shape = RoundedCornerShape(50)) { Text("选择文件") }
+                FlatButton(onClick = onPickFiles, shape = RoundedCornerShape(50)) { Text("选择文件") }
                 if (files.isNotEmpty()) {
-                    OutlinedButton(onClick = onClearFiles, shape = RoundedCornerShape(50)) { Text("清空") }
+                    FlatOutlinedButton(onClick = onClearFiles, shape = RoundedCornerShape(50)) { Text("清空") }
                 }
             }
 
@@ -109,11 +109,6 @@ fun PrepareScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(file.displayName, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                file.path,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         IconButton(onClick = { onRemoveFile(file.uri) }) {
                             Icon(
@@ -141,7 +136,7 @@ fun PrepareScreen(
                 },
             )
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = onPickOutput, shape = RoundedCornerShape(50)) { Text("选择目录") }
+            FlatOutlinedButton(onClick = onPickOutput, shape = RoundedCornerShape(50)) { Text("选择目录") }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -208,7 +203,7 @@ fun PrepareScreen(
         }
 
         Spacer(Modifier.height(16.dp))
-        Button(
+        FlatButton(
             onClick = onStart,
             enabled = files.isNotEmpty() && outputPath != null,
             modifier = Modifier.fillMaxWidth().height(54.dp),

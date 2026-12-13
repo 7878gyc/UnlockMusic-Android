@@ -3,6 +3,7 @@ package com.um.decrypt
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -59,6 +60,15 @@ class MainActivity : ComponentActivity() {
     private fun AppRoot(vm: AppViewModel) {
         var screen by remember { mutableStateOf(Screen.Unlock) }
         var openedBatchId by remember { mutableStateOf<String?>(null) }
+
+        BackHandler(enabled = screen != Screen.Unlock) {
+            screen = when (screen) {
+                Screen.Prepare, Screen.History, Screen.Settings -> Screen.Unlock
+                Screen.BatchDetail -> Screen.History
+                Screen.KeysKugou, Screen.KeysKuwo, Screen.About -> Screen.Settings
+                Screen.Unlock -> Screen.Unlock
+            }
+        }
 
         val tasks by vm.tasks.collectAsState()
         val batchMetas by vm.batches.collectAsState()

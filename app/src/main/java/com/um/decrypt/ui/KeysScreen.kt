@@ -14,16 +14,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.um.decrypt.ui.components.FlatButton
+import com.um.decrypt.ui.components.FlatOutlinedButton
 import com.um.decrypt.ui.components.GlassCard
 
 enum class KeyKind(val title: String) {
@@ -80,12 +80,12 @@ fun KeysScreen(
 
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
+                FlatButton(
                     onClick = onRefresh,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1f),
                 ) { Text("尝试读取", modifier = Modifier.padding(vertical = 1.dp)) }
-                OutlinedButton(
+                FlatOutlinedButton(
                     onClick = onImport,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1f),

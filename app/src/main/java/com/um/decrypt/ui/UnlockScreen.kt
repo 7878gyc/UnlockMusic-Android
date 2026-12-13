@@ -16,7 +16,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Button
+import com.um.decrypt.ui.components.FlatButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +90,7 @@ fun UnlockScreen(
             )
 
             Spacer(Modifier.height(18.dp))
-            Button(
+            FlatButton(
                 onClick = if (pendingCount > 0) onResumePending else onStartConversion,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(50),

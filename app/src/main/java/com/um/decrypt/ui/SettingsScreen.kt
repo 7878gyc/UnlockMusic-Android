@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.um.decrypt.ui.components.ChoiceChip
 import com.um.decrypt.ui.components.GlassCard
 
 @Composable
@@ -97,25 +98,11 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1, 2, 3).forEach { n ->
-                        if (concurrency == n) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                onClick = { onConcurrencyChange(n) },
-                            ) {
-                                Text(
-                                    "$n",
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { onConcurrencyChange(n) },
-                                shape = RoundedCornerShape(50),
-                            ) { Text("$n") }
-                        }
+                        ChoiceChip(
+                            label = "$n",
+                            selected = concurrency == n,
+                            onClick = { onConcurrencyChange(n) },
+                        )
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -144,25 +131,11 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("auto" to "自动", "standard" to "标准版", "lite" to "概念版").forEach { (value, label) ->
-                        if (kugouClient == value) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                onClick = { onKugouClientChange(value) },
-                            ) {
-                                Text(
-                                    label,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { onKugouClientChange(value) },
-                                shape = RoundedCornerShape(50),
-                            ) { Text(label) }
-                        }
+                        ChoiceChip(
+                            label = label,
+                            selected = kugouClient == value,
+                            onClick = { onKugouClientChange(value) },
+                        )
                     }
                 }
                 Spacer(Modifier.height(4.dp))
