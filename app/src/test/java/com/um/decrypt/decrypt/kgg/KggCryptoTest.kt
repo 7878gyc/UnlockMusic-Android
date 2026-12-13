@@ -76,6 +76,23 @@ class KggCryptoTest {
     }
 
     @Test
+    fun `ekey unwrap matches reference vector`() {
+        // 合成向量：前缀 1122334455667788 + 30 字节 payload，用参考实现加密后得到 ekey
+        val ekey = "ESIzRFVmd4h0+WdrvJYUQZDI86DLTfzNpFq/L3OGDositE0setBAdCvtcSky+5hJ"
+        val expected =
+            "112233445566778848656c6c6f4b75676f7556314b65792148656c6c6f4b75676f7556314b65"
+        assertEquals(expected, EkeyUnwrapper.unwrap(ekey).toHexString())
+    }
+
+    @Test
+    fun `ekey raw decode returns base64 bytes`() {
+        val ekey = "ESIzRFVmd4h0+WdrvJYUQZDI86DLTfzNpFq/L3OGDositE0setBAdCvtcSky+5hJ"
+        val raw = EkeyUnwrapper.decodeRaw(ekey)
+        assertEquals(8 + 40, raw.size)
+        assertEquals("1122334455667788", raw.copyOfRange(0, 8).toHexString())
+    }
+
+    @Test
     fun `kgg header parses version 5`() {
         val id = "0123456789abcdef0123456789abcdef"
         val prefix = buildPrefix(version = 5, keyId = id)

@@ -39,6 +39,15 @@ object EkeyUnwrapper {
     private const val TEA_DELTA = 0x9e3779b9L
     private const val TEA_CYCLES = 16
 
+    /** 仅 base64 解码，不做 TEA 解包；用于兼容"客户端直接下发最终密钥"的变体。 */
+    fun decodeRaw(encoded: String): ByteArray {
+        return try {
+            Base64.getDecoder().decode(encoded.trim())
+        } catch (e: IllegalArgumentException) {
+            throw UmException(ErrorCode.KEY_PARSE_FAILED, "ekey 不是合法 base64", e)
+        }
+    }
+
     fun unwrap(encoded: String): ByteArray {
         var raw = try {
             Base64.getDecoder().decode(encoded.trim())
