@@ -1,6 +1,7 @@
 package com.um.decrypt.decrypt.kgg
 
 import com.um.decrypt.core.ErrorCode
+import com.um.decrypt.decrypt.KgmDecryptor
 import com.um.decrypt.core.UmException
 import com.um.decrypt.core.toHexString
 import com.um.decrypt.core.hexToBytes
@@ -90,6 +91,18 @@ class KggCryptoTest {
         val raw = EkeyUnwrapper.decodeRaw(ekey)
         assertEquals(8 + 40, raw.size)
         assertEquals("1122334455667788", raw.copyOfRange(0, 8).toHexString())
+    }
+
+    @Test
+    fun `kgg and legacy kgm are routed apart`() {
+        val v5 = buildPrefix(version = 5, keyId = "0123456789abcdef0123456789abcdef")
+        assertTrue(KggHeader.looksLikeKgg(v5))
+        // 同样的魔数，但 legacy KGM 不允许被 KGG 抢走
+        assertTrue(!KgmDecryptor(vpr = false).sniff(v5))
+
+        val legacy = buildPrefix(version = 0, keyId = "0123456789abcdef0123456789abcdef")
+        assertTrue(!KggHeader.looksLikeKgg(legacy))
+        assertTrue(KgmDecryptor(vpr = false).sniff(legacy))
     }
 
     @Test

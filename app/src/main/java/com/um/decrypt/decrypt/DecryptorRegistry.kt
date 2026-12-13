@@ -7,12 +7,12 @@ package com.um.decrypt.decrypt
  */
 class DecryptorRegistry(extra: List<Decryptor> = emptyList()) {
 
-    private val decryptors: List<Decryptor> = listOf(
+    private val decryptors: List<Decryptor> = extra + listOf(
         NcmDecryptor(),
         KgmDecryptor(vpr = false),
         KgmDecryptor(vpr = true),
         KwmDecryptor(),
-    ) + extra
+    )
 
     /** 按文件头找解密器；返回 null 表示格式不受支持。 */
     fun find(head: ByteArray): Decryptor? = decryptors.firstOrNull { it.sniff(head) }

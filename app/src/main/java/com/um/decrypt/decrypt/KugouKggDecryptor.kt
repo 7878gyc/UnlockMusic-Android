@@ -31,9 +31,7 @@ class KugouKggDecryptor(
 
     override val format: EncryptedFormat = EncryptedFormat.KGG
 
-    override fun sniff(head: ByteArray): Boolean =
-        head.size >= KggHeader.MAGIC.size &&
-            KggHeader.MAGIC.contentEquals(head.copyOfRange(0, KggHeader.MAGIC.size))
+    override fun sniff(head: ByteArray): Boolean = KggHeader.looksLikeKgg(head)
 
     override fun decrypt(source: InputStream, sink: OutputStream, onBytes: (Long) -> Unit): Long {
         val prefix = readPrefix(source)

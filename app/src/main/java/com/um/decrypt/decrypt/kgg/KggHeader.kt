@@ -36,6 +36,21 @@ object KggHeader {
     private const val ID_OFFSET = 0x48
     private const val MAX_ID_LENGTH = 256
 
+    /**
+     * 快速判断是否为 KGG v5。
+     *
+     * 必须比"魔数匹配"更严格：`.kgg` 与 legacy `.kgm` 的 16 字节魔数完全相同，
+     * 只靠魔数会把 `.kgg` 误路由到 KGM 解密器。
+     */
+    fun looksLikeKgg(head: ByteArray): Boolean {
+        if (head.size < 0x4C) return false
+        if (!MAGIC.contentEquals(head.copyOfRange(0, MAGIC.size))) return false
+        if (head.readUInt32LE(0x14) != 5L) return false
+        val headerLength = head.readUInt32LE(0x10)
+        val idLength = head.readUInt32LE(0x44)
+        return headerLength >= 0x48 && idLength in 1L..256L
+    }
+
     fun parse(prefix: ByteArray): Parsed {
         if (prefix.size < ID_OFFSET) throw UmException(ErrorCode.CORRUPT_HEADER, "KGG 头长度不足")
         if (!MAGIC.contentEquals(prefix.copyOfRange(0, MAGIC.size))) {

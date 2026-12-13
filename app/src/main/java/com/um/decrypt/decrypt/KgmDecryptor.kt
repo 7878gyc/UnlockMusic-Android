@@ -30,7 +30,10 @@ class KgmDecryptor(private val vpr: Boolean) : Decryptor {
 
     override fun sniff(head: ByteArray): Boolean {
         val magic = if (vpr) VPR_MAGIC else KGM_MAGIC
-        return head.size >= 16 && magic.contentEquals(head.copyOfRange(0, 16))
+        if (head.size < 16 || !magic.contentEquals(head.copyOfRange(0, 16))) return false
+        // `.kgg` 与 legacy `.kgm` 魔数相同，靠 0x14 的 cryptoVersion 区分：v5 归 KGG 解密器。
+        if (!vpr && head.size >= 0x18 && head.readUInt32LE(0x14) == 5L) return false
+        return true
     }
 
     override fun decrypt(source: InputStream, sink: OutputStream, onBytes: (Long) -> Unit): Long {
