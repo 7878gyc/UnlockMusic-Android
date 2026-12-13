@@ -55,15 +55,15 @@ class DecryptEngine(
                 val extension = AudioSniff.extensionOrThrow(readHeadFromFile(temp, 16))
                 val baseName = OutputNaming.baseNameOf(task.displayName)
                 // 并发解密时，命名与写入必须串行，否则两个任务可能解析出同一个输出名
-                val finalName = outputLock.withLock {
+                val (finalName, outputUri) = outputLock.withLock {
                     val existing = output.existingNames(treeUri)
                     val name = if (task.overwrite) {
                         "$baseName.$extension"
                     } else {
                         OutputNaming.resolve(baseName, extension) { it in existing }
                     }
-                    output.write(treeUri, name, mimeOf(extension), temp, task.overwrite)
-                    name
+                    val uri = output.write(treeUri, name, mimeOf(extension), temp, task.overwrite)
+                    name to uri
                 }
 
                 if (task.deleteSource) {
@@ -80,6 +80,7 @@ class DecryptEngine(
                     errorCode = null,
                     errorMessage = null,
                     outputName = finalName,
+                    outputUri = outputUri.toString(),
                     bytesWritten = bytes,
                     durationMs = System.currentTimeMillis() - startedAt,
                 )

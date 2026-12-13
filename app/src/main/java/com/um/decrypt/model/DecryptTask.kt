@@ -28,6 +28,7 @@ data class DecryptTask(
     val errorCode: String? = null,
     val errorMessage: String? = null,
     val outputName: String? = null,
+    val outputUri: String? = null,
     val bytesWritten: Long = 0L,
     val durationMs: Long = 0L,
 ) {

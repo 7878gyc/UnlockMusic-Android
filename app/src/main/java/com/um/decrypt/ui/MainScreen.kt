@@ -1,5 +1,6 @@
 package com.um.decrypt.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,19 +14,33 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.um.decrypt.model.DecryptBatch
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.TaskState
+import com.um.decrypt.output.SafPath
 import com.um.decrypt.ui.components.GlassCard
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -39,6 +54,8 @@ fun HistoryScreen(
     onOpenBatch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var actionTarget by remember { mutableStateOf<DecryptTask?>(null) }
+
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -76,9 +93,9 @@ fun HistoryScreen(
 private fun BatchCard(batch: DecryptBatch, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-        shadowElevation = 1.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+        shadowElevation = 0.dp,
         onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -144,19 +161,90 @@ fun BatchDetailScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(batch.tasks, key = { it.id }) { task ->
-                FileRow(task)
+                FileRow(
+                    task = task,
+                    onClick = {
+                        if (task.state == TaskState.SUCCESS && !task.outputUri.isNullOrEmpty()) {
+                            actionTarget = task
+                        }
+                    },
+                )
             }
             item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+
+    actionTarget?.let { task ->
+        SongActionsSheet(task = task, onDismiss = { actionTarget = null })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongActionsSheet(task: DecryptTask, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val uri = task.outputUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    val mime = SafPath.mimeOf(task.outputName ?: task.displayName)
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text(
+                task.outputName ?: task.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            SheetAction("使用 SaltPlayer 播放", Icons.Rounded.PlayArrow) {
+                uri?.let { ExternalApps.play(context, it, mime) }
+                onDismiss()
+            }
+            SheetAction("使用 Lyrico 编辑标签", Icons.Rounded.EditNote) {
+                uri?.let { ExternalApps.editTags(context, it, mime, ExternalApps.TagEditor.LYRICO) }
+                onDismiss()
+            }
+            SheetAction("使用 MusicTag 编辑标签", Icons.Rounded.Edit) {
+                uri?.let { ExternalApps.editTags(context, it, mime, ExternalApps.TagEditor.MUSIC_TAG) }
+                onDismiss()
+            }
+            SheetAction("分享", Icons.Rounded.Share) {
+                uri?.let { ExternalApps.share(context, it, mime) }
+                onDismiss()
+            }
         }
     }
 }
 
 @Composable
-private fun FileRow(task: DecryptTask) {
+private fun SheetAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.height(22.dp),
+            )
+            Text(label, modifier = Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+@Composable
+private fun FileRow(task: DecryptTask, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+        onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(task.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis)

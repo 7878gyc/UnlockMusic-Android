@@ -35,6 +35,7 @@ internal object TaskCodec {
                 task.outputName.orEmpty(),
                 task.bytesWritten.toString(),
                 task.durationMs.toString(),
+                task.outputUri.orEmpty(),
             ).joinToString(SEP.toString()) { enc(it) },
         )
     }
@@ -62,6 +63,7 @@ internal object TaskCodec {
                 outputName = dec(fields[10]).ifEmpty { null },
                 bytesWritten = dec(fields[11]).toLongOrNull() ?: 0L,
                 durationMs = dec(fields[12]).toLongOrNull() ?: 0L,
+                outputUri = if (fields.size >= 14) dec(fields[13]).ifEmpty { null } else null,
             )
         }.getOrNull()
     }
