@@ -8,6 +8,7 @@ import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.TaskState
 import com.um.decrypt.output.OutputNaming
 import com.um.decrypt.output.SafOutput
+import com.um.decrypt.output.SourceDeleter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,8 +52,21 @@ class DecryptEngine(
                 val extension = AudioSniff.extensionOrThrow(readHeadFromFile(temp, 16))
                 val baseName = OutputNaming.baseNameOf(task.displayName)
                 val existing = output.existingNames(treeUri)
-                val finalName = OutputNaming.resolve(baseName, extension) { it in existing }
-                output.write(treeUri, finalName, mimeOf(extension), temp)
+                val finalName = if (task.overwrite) {
+                    "$baseName.$extension"
+                } else {
+                    OutputNaming.resolve(baseName, extension) { it in existing }
+                }
+                output.write(treeUri, finalName, mimeOf(extension), temp, task.overwrite)
+
+                if (task.deleteSource) {
+                    val deleted = SourceDeleter.delete(context, task.uri)
+                    TaskLog.add(
+                        if (deleted) "INFO" else "WARN",
+                        if (deleted) "-" else "E4001",
+                        if (deleted) "已删除源文件：${task.displayName}" else "源文件删除失败：${task.displayName}",
+                    )
+                }
 
                 task.copy(
                     state = TaskState.SUCCESS,

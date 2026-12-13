@@ -55,7 +55,7 @@ fun GlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)),
         tonalElevation = 1.dp,
         shadowElevation = 3.dp,
     ) {
@@ -76,7 +76,7 @@ fun ShortcutRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)),
         shadowElevation = 2.dp,
         onClick = onClick,
     ) {
@@ -111,7 +111,7 @@ fun CapsuleBottomBar(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp).height(64.dp),
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)),
         shadowElevation = 8.dp,
     ) {
         Row(

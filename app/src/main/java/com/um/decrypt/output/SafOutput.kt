@@ -40,27 +40,61 @@ class SafOutput(private val context: Context) {
     /**
      * 把 [source] 写进 SAF 目录。
      *
-     * 先创建文档再写；写入失败时删除半成品，避免留下 0 字节文件。
+     * @param overwrite true 时若同名文件已存在则直接覆盖，否则新建（调用方应已处理重名）
      */
-    fun write(treeUri: Uri, displayName: String, mimeType: String, source: File): Uri {
-        val parentId = DocumentsContract.getTreeDocumentId(treeUri)
-        val parentDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
-        val documentUri = try {
-            DocumentsContract.createDocument(resolver, parentDocument, mimeType, displayName)
-        } catch (e: Exception) {
-            throw IOException("createDocument failed: $displayName", e)
-        } ?: throw IOException("createDocument returned null: $displayName")
+    fun write(treeUri: Uri, displayName: String, mimeType: String, source: File, overwrite: Boolean): Uri {
+        val existing = if (overwrite) findDocument(treeUri, displayName) else null
+        val documentUri = existing ?: createDocument(treeUri, displayName, mimeType)
 
         try {
-            resolver.openOutputStream(documentUri, "w")?.use { out ->
+            val mode = if (existing != null) "wt" else "w"
+            resolver.openOutputStream(documentUri, mode)?.use { out ->
                 source.inputStream().use { input -> input.copyTo(out, DEFAULT_BUFFER) }
                 out.flush()
             } ?: throw IOException("openOutputStream returned null: $displayName")
         } catch (e: Exception) {
-            runCatching { DocumentsContract.deleteDocument(resolver, documentUri) }
+            if (existing == null) {
+                runCatching { DocumentsContract.deleteDocument(resolver, documentUri) }
+            }
             throw e
         }
         return documentUri
+    }
+
+    private fun createDocument(treeUri: Uri, displayName: String, mimeType: String): Uri {
+        val parentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
+        return try {
+            DocumentsContract.createDocument(resolver, parentDocument, mimeType, displayName)
+        } catch (e: Exception) {
+            throw IOException("createDocument failed: $displayName", e)
+        } ?: throw IOException("createDocument returned null: $displayName")
+    }
+
+    private fun findDocument(treeUri: Uri, displayName: String): Uri? {
+        val parentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (idIndex < 0 || nameIndex < 0) continue
+                if (cursor.getString(nameIndex) == displayName) {
+                    val documentId = cursor.getString(idIndex)
+                    return DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+                }
+            }
+        }
+        return null
     }
 
     private companion object {

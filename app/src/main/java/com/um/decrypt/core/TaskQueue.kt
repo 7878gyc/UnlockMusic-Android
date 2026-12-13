@@ -1,6 +1,7 @@
 package com.um.decrypt.core
 
 import android.net.Uri
+import com.um.decrypt.model.BatchMeta
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.TaskState
 import kotlinx.coroutines.CoroutineScope
@@ -15,8 +16,8 @@ import kotlinx.coroutines.launch
  *
  * - 并发固定 1
  * - 单任务失败不阻塞后续
- * - 每次状态变化立即持久化
- * - 进程被杀后重启只恢复清单，需用户点"继续"，不自动续跑
+ * - 每次状态变化立即持久化（任务 + 批次元信息）
+ * - 进程被杀后重启只恢复清单，需用户再次启动，不自动续跑
  */
 class TaskQueue(
     private val store: TaskStore,
@@ -24,43 +25,29 @@ class TaskQueue(
     private val scope: CoroutineScope,
 ) {
 
-    private val _tasks = MutableStateFlow(store.load())
+    private val initial = store.load()
+
+    private val _tasks = MutableStateFlow(initial.tasks)
     val tasks: StateFlow<List<DecryptTask>> = _tasks.asStateFlow()
+
+    private val _batches = MutableStateFlow(initial.batches)
+    val batches: StateFlow<List<BatchMeta>> = _batches.asStateFlow()
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
     private var job: Job? = null
 
-    fun add(newTasks: List<DecryptTask>) {
+    /** 新增一个批次（一次"启动转换器"）。 */
+    fun addBatch(meta: BatchMeta, newTasks: List<DecryptTask>) {
+        _batches.value = _batches.value + meta
         _tasks.value = _tasks.value + newTasks
-        persist()
-    }
-
-    fun retryFailed() {
-        _tasks.value = _tasks.value.map {
-            if (it.state == TaskState.FAILED) {
-                it.copy(state = TaskState.PENDING, errorCode = null, errorMessage = null)
-            } else {
-                it
-            }
-        }
-        persist()
-    }
-
-    fun clearFinished() {
-        _tasks.value = _tasks.value.filterNot { it.isFinished }
-        persist()
-    }
-
-    /** 只清失败项；失败任务通常需要重新导入（授权已失效），留着只会污染队列。 */
-    fun clearFailed() {
-        _tasks.value = _tasks.value.filterNot { it.state == TaskState.FAILED }
         persist()
     }
 
     fun removeAll() {
         _tasks.value = emptyList()
+        _batches.value = emptyList()
         persist()
     }
 
@@ -110,6 +97,6 @@ class TaskQueue(
     }
 
     private fun persist() {
-        store.save(_tasks.value)
+        store.save(_tasks.value, _batches.value)
     }
 }

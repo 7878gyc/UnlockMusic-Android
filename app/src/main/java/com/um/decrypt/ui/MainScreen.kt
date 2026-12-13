@@ -7,140 +7,56 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.um.decrypt.core.TaskLog
+import com.um.decrypt.model.DecryptBatch
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.TaskState
+import com.um.decrypt.output.SafPath
+import com.um.decrypt.ui.components.GlassCard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** 转换历史 / 任务队列页。 */
+/** 历史页：只展示批次卡片，不放任何操作按钮。 */
 @Composable
 fun HistoryScreen(
-    tasks: List<DecryptTask>,
-    running: Boolean,
-    outputLabel: String?,
-    lastSkippedCount: Int,
+    batches: List<DecryptBatch>,
     onBack: () -> Unit,
-    onImport: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onRetryFailed: () -> Unit,
-    onClearFinished: () -> Unit,
-    onClearFailed: () -> Unit,
+    onOpenBatch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showLogs by remember { mutableStateOf(false) }
-
-    val total = tasks.size
-    val finished = tasks.count { it.state == TaskState.SUCCESS }
-    val failed = tasks.count { it.state == TaskState.FAILED }
-    val handled = tasks.count { it.isFinished || it.state == TaskState.FAILED }
-    val pending = tasks.count { it.state == TaskState.PENDING || it.state == TaskState.RUNNING }
-
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "返回")
             }
             Text("历史", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onImport) {
-                Icon(Icons.Rounded.Add, contentDescription = "导入文件")
-            }
-        }
-
-        Text(
-            text = "输出目录：${outputLabel ?: "未选择"}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        Spacer(Modifier.height(10.dp))
-        if (running || total > 0) {
-            val fraction = if (total == 0) 0f else handled.toFloat() / total
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth(),
-                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-            )
-            Spacer(Modifier.height(6.dp))
-        }
-        Text(
-            text = "共 $total 项 · 待处理 $pending · 成功 $finished · 失败 $failed" +
-                if (lastSkippedCount > 0) " · 已跳过 $lastSkippedCount 个不支持的文件" else "",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = onResume,
-                enabled = !running && pending > 0 && outputLabel != null,
-                shape = RoundedCornerShape(50),
-            ) { Text(if (running) "解密中…" else "开始 / 继续") }
-            OutlinedButton(onClick = onCancel, enabled = running, shape = RoundedCornerShape(50)) {
-                Text("停止")
-            }
-            OutlinedButton(onClick = { showLogs = true }, shape = RoundedCornerShape(50)) {
-                Text("日志")
-            }
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onRetryFailed, enabled = failed > 0, shape = RoundedCornerShape(50)) {
-                Text("重试失败")
-            }
-            OutlinedButton(onClick = onClearFailed, enabled = failed > 0, shape = RoundedCornerShape(50)) {
-                Text("清空失败")
-            }
-            OutlinedButton(onClick = onClearFinished, enabled = finished > 0, shape = RoundedCornerShape(50)) {
-                Text("清空完成")
-            }
-        }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-        if (tasks.isEmpty()) {
-            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Text("还没有任务。")
+        if (batches.isEmpty()) {
+            GlassCard {
+                Text("还没有转换记录", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "点右上角 + 导入 .ncm / .kgg / .kgm / .kgma / .vpr / .kge / .kwm。\n" +
-                        "第一次使用请先到设置里选择默认输出目录。",
+                    "从解锁页点\"启动转换器\"开始第一次转换。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -148,47 +64,128 @@ fun HistoryScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(tasks, key = { it.id }) { task -> HistoryRow(task) }
+                items(batches, key = { it.id }) { batch ->
+                    BatchCard(batch, onClick = { onOpenBatch(batch.id) })
+                }
                 item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
-
-    if (showLogs) LogDialog(onDismiss = { showLogs = false })
 }
 
 @Composable
-private fun HistoryRow(task: DecryptTask) {
+private fun BatchCard(batch: DecryptBatch, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-        shadowElevation = 1.dp,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        shadowElevation = 2.dp,
+        onClick = onClick,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(task.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                formatTime(batch.createdAt),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                buildString {
+                    append("共 ${batch.total} 首")
+                    append(" · 成功 ${batch.success}")
+                    append(" · 失败 ${batch.failed}")
+                    append(" · 跳过 ${batch.skipped}")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (batch.pending > 0) {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stateLabel(task),
+                    "进行中 ${batch.pending} 首…",
                     style = MaterialTheme.typography.bodySmall,
-                    color = stateColor(task),
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                task.outputName?.let {
+            }
+        }
+    }
+}
+
+/** 批次详情：只有文件列表。 */
+@Composable
+fun BatchDetailScreen(
+    batch: DecryptBatch?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val paths = remember(batch) {
+        batch?.tasks?.associate { it.id to SafPath.display(context, it.uri) }.orEmpty()
+    }
+
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "返回")
+            }
+            Column {
+                Text("解密文件列表", style = MaterialTheme.typography.headlineSmall)
+                if (batch != null) {
                     Text(
-                        it,
+                        formatTime(batch.createdAt),
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        if (batch == null || batch.tasks.isEmpty()) {
+            GlassCard { Text("这个批次没有可显示的文件。") }
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(batch.tasks, key = { it.id }) { task ->
+                FileRow(task, path = paths[task.id].orEmpty())
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun FileRow(task: DecryptTask, path: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(task.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                path,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stateLabel(task),
+                style = MaterialTheme.typography.bodySmall,
+                color = stateColor(task),
+            )
+            task.outputName?.let {
+                Text(
+                    "输出：$it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -213,29 +210,7 @@ private fun stateLabel(task: DecryptTask): String = when (task.state) {
     }
 }
 
-@Composable
-private fun LogDialog(onDismiss: () -> Unit) {
-    val entries = remember { TaskLog.snapshot() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("日志（最近 ${entries.size} 条）") },
-        text = {
-            if (entries.isEmpty()) {
-                Text("暂无日志")
-            } else {
-                Column(
-                    modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    entries.asReversed().forEach { entry ->
-                        Text(
-                            text = "${entry.level} ${entry.code} ${TaskLog.redactPath(entry.message)}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
+private fun formatTime(epochMillis: Long): String {
+    if (epochMillis <= 0L) return "未知时间"
+    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(epochMillis))
 }

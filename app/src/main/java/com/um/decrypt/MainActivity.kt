@@ -24,11 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.um.decrypt.model.buildBatches
 import com.um.decrypt.ui.AboutScreen
 import com.um.decrypt.ui.AppViewModel
+import com.um.decrypt.ui.BatchDetailScreen
 import com.um.decrypt.ui.HistoryScreen
 import com.um.decrypt.ui.KeyKind
 import com.um.decrypt.ui.KeysScreen
+import com.um.decrypt.ui.PrepareScreen
 import com.um.decrypt.ui.SettingsScreen
 import com.um.decrypt.ui.UnlockScreen
 import com.um.decrypt.ui.components.BottomTab
@@ -36,7 +39,7 @@ import com.um.decrypt.ui.components.CapsuleBottomBar
 import com.um.decrypt.ui.components.UmBackground
 import com.um.decrypt.ui.theme.UmTheme
 
-private enum class Screen { Unlock, History, Settings, KeysKugou, KeysKuwo, About }
+private enum class Screen { Unlock, Prepare, History, BatchDetail, Settings, KeysKugou, KeysKuwo, About }
 
 class MainActivity : ComponentActivity() {
 
@@ -55,16 +58,17 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppRoot(vm: AppViewModel) {
         var screen by remember { mutableStateOf(Screen.Unlock) }
+        var openedBatchId by remember { mutableStateOf<String?>(null) }
+
         val tasks by vm.tasks.collectAsState()
+        val batchMetas by vm.batches.collectAsState()
         val running by vm.running.collectAsState()
+        val batches = remember(tasks, batchMetas) { buildBatches(tasks, batchMetas) }
 
         val pickFiles = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenMultipleDocuments(),
         ) { uris ->
-            if (uris.isNotEmpty()) {
-                vm.importDocuments(uris)
-                screen = Screen.History
-            }
+            if (uris.isNotEmpty()) vm.stageFiles(uris)
         }
 
         val pickDirectory = rememberLauncherForActivityResult(
@@ -97,11 +101,10 @@ class MainActivity : ComponentActivity() {
             if (screen == Screen.Settings) vm.refreshRootStatus()
         }
 
-        val historySubtitle = if (tasks.isEmpty()) {
+        val historySubtitle = if (batches.isEmpty()) {
             "未找到任务历史"
         } else {
-            val ok = tasks.count { it.state == com.um.decrypt.model.TaskState.SUCCESS }
-            "共 ${tasks.size} 项 · 成功 $ok"
+            "共 ${batches.size} 次转换"
         }
 
         UmBackground {
@@ -131,29 +134,47 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize().padding(padding)) {
                     when (screen) {
                         Screen.Unlock -> UnlockScreen(
-                            outputLabel = vm.outputTreeUri,
+                            outputLabel = vm.outputPathLabel,
                             historySubtitle = historySubtitle,
-                            onStartConversion = { pickFiles.launch(arrayOf("*/*")) },
+                            onStartConversion = { screen = Screen.Prepare },
                             onOpenHistory = { screen = Screen.History },
                             onOpenSettings = { screen = Screen.Settings },
                         )
 
-                        Screen.History -> HistoryScreen(
-                            tasks = tasks,
-                            running = running,
-                            outputLabel = vm.outputTreeUri,
-                            lastSkippedCount = vm.lastSkippedCount,
+                        Screen.Prepare -> PrepareScreen(
+                            files = vm.stagedFiles,
+                            skipped = vm.stagedSkipped,
+                            outputPath = vm.outputPathLabel,
+                            overwriteExisting = vm.overwriteExisting,
+                            deleteSourceFile = vm.deleteSourceFile,
                             onBack = { screen = Screen.Unlock },
-                            onImport = { pickFiles.launch(arrayOf("*/*")) },
-                            onResume = vm::resume,
-                            onCancel = vm::cancel,
-                            onRetryFailed = vm::retryFailed,
-                            onClearFinished = vm::clearFinished,
-                            onClearFailed = vm::clearFailed,
+                            onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+                            onPickOutput = { pickDirectory.launch(null) },
+                            onRemoveFile = vm::removeStaged,
+                            onClearFiles = vm::clearStaged,
+                            onOverwriteChange = vm::setOverwriteExisting,
+                            onDeleteSourceChange = vm::setDeleteSourceFile,
+                            onStart = {
+                                if (vm.startBatch() != null) screen = Screen.History
+                            },
+                        )
+
+                        Screen.History -> HistoryScreen(
+                            batches = batches,
+                            onBack = { screen = Screen.Unlock },
+                            onOpenBatch = { id ->
+                                openedBatchId = id
+                                screen = Screen.BatchDetail
+                            },
+                        )
+
+                        Screen.BatchDetail -> BatchDetailScreen(
+                            batch = batches.firstOrNull { it.id == openedBatchId },
+                            onBack = { screen = Screen.History },
                         )
 
                         Screen.Settings -> SettingsScreen(
-                            outputLabel = vm.outputTreeUri,
+                            outputLabel = vm.outputPathLabel,
                             rootStatus = vm.rootStatus,
                             kugouClient = vm.kugouClient,
                             kugouKeyCount = vm.keyCount,
