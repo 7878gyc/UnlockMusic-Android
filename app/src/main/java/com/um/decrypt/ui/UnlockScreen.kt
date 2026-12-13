@@ -12,7 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clock
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
@@ -109,7 +109,7 @@ fun UnlockScreen(
         Spacer(Modifier.height(10.dp))
 
         ShortcutRow(
-            icon = Icons.Rounded.Clock,
+            icon = Icons.Rounded.Schedule,
             title = "历史",
             subtitle = historySubtitle,
             onClick = onOpenHistory,
