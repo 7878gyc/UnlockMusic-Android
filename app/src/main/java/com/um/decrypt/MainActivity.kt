@@ -75,6 +75,12 @@ class MainActivity : ComponentActivity() {
             if (uri != null) vm.importKeys(uri)
         }
 
+        val importKuwoKeys = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) vm.importKuwoKeys(uri)
+        }
+
         val exportLogs = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/zip"),
         ) { uri ->
@@ -114,8 +120,12 @@ class MainActivity : ComponentActivity() {
                         keyStatus = vm.keyStatus,
                         keyCount = vm.keyCount,
                         kugouClient = vm.kugouClient,
+                        kuwoStatus = vm.kuwoKeyStatus,
+                        kuwoKeyCount = vm.kuwoKeyCount,
                         onImport = { importKeys.launch(arrayOf("*/*")) },
                         onRefresh = vm::refreshKeys,
+                        onImportKuwo = { importKuwoKeys.launch(arrayOf("*/*")) },
+                        onRefreshKuwo = vm::refreshKuwoKeys,
                         onBack = { screen = Screen.Main },
                     )
                 }

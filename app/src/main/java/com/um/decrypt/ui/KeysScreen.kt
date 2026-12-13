@@ -30,8 +30,12 @@ fun KeysScreen(
     keyStatus: String,
     keyCount: Int,
     kugouClient: String,
+    kuwoStatus: String,
+    kuwoKeyCount: Int,
     onImport: () -> Unit,
     onRefresh: () -> Unit,
+    onImportKuwo: () -> Unit,
+    onRefreshKuwo: () -> Unit,
     onBack: () -> Unit,
 ) {
     Column(
@@ -61,7 +65,19 @@ fun KeysScreen(
             Button(onClick = onImport) { Text("导入 MMKV") }
             OutlinedButton(onClick = onRefresh) { Text("尝试读取") }
         }
-        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+        Text("酷我至臻（KWM v2）", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
+        Text("已加载密钥：$kuwoKeyCount 条")
+        Text(kuwoStatus, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onImportKuwo) { Text("导入酷我 MMKV") }
+            OutlinedButton(onClick = onRefreshKuwo) { Text("尝试读取酷我") }
+        }
+
+        Spacer(Modifier.height(16.dp))
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("返回") }
     }
 }

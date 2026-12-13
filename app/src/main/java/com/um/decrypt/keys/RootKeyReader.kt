@@ -19,23 +19,26 @@ class RootKeyReader {
 
     data class Result(val bytes: ByteArray, val method: String)
 
-    /** 返回 null 表示三条路径都失败。 */
-    fun read(variant: KugouClient): Result? {
+    /** 读取任意绝对路径；返回 null 表示三条路径都失败。 */
+    fun readFile(path: String, mirrorPath: String, label: String): Result? {
         val attempts = listOf(
-            "su -M -c" to "cat ${variant.mmkvPath}",
-            "su -c" to "nsenter --mount=/proc/1/ns/mnt cat ${variant.mmkvPath}",
-            "su -M -c" to "cat ${variant.mirrorMmkvPath}",
+            "su -M -c" to "cat $path",
+            "su -c" to "nsenter --mount=/proc/1/ns/mnt cat $path",
+            "su -M -c" to "cat $mirrorPath",
         )
         for ((suArgs, shellCommand) in attempts) {
             val bytes = runCommand(suArgs, shellCommand) ?: continue
             if (bytes.isNotEmpty()) {
-                TaskLog.add("INFO", "-", "root 读取成功：${variant.name}（$suArgs）")
+                TaskLog.add("INFO", "-", "root 读取成功：$label（$suArgs）")
                 return Result(bytes, suArgs)
             }
         }
-        TaskLog.add("WARN", "E2003", "root 读取失败：${variant.name}")
+        TaskLog.add("WARN", "E2003", "root 读取失败：$label")
         return null
     }
+
+    fun read(variant: KugouClient): Result? =
+        readFile(variant.mmkvPath, variant.mirrorMmkvPath, variant.name)
 
     private fun runCommand(suArgs: String, shellCommand: String): ByteArray? {
         return try {

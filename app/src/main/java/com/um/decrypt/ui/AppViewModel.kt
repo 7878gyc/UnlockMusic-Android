@@ -47,6 +47,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var keyStatus: String by mutableStateOf("尚未读取密钥")
         private set
 
+    var kuwoKeyCount: Int by mutableStateOf(container.kuwoKeys.cachedCount())
+        private set
+
+    var kuwoKeyStatus: String by mutableStateOf("尚未读取酷我密钥")
+        private set
+
     fun setOutputTree(uri: Uri) {
         container.settings.outputTreeUri = uri.toString()
         outputTreeUri = uri.toString()
@@ -134,6 +140,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }.onFailure {
             keyStatus = describe(it)
         }
+    }
+
+    fun importKuwoKeys(uri: Uri) {
+        val context = getApplication<Application>()
+        runCatching {
+            val name = displayName(uri.toString()) ?: "mmkv"
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw UmException(com.um.decrypt.core.ErrorCode.READ_FAILED, "无法打开所选文件")
+            if (bytes.size > MAX_KEY_FILE) {
+                throw UmException(com.um.decrypt.core.ErrorCode.KEY_PARSE_FAILED, "密钥文件过大")
+            }
+            val count = container.kuwoKeys.importMmkv(bytes, name)
+            kuwoKeyCount = count
+            kuwoKeyStatus = "已导入 $count 条酷我密钥"
+        }.onFailure { kuwoKeyStatus = describe(it) }
+    }
+
+    fun refreshKuwoKeys() {
+        runCatching { container.kuwoKeys.keys() }
+            .onSuccess {
+                kuwoKeyCount = it.size
+                kuwoKeyStatus = "已读取 ${it.size} 条密钥（${container.kuwoKeys.sourceLabel() ?: "未知来源"}）"
+            }
+            .onFailure { kuwoKeyStatus = describe(it) }
     }
 
     /** 主动尝试 root 读取；UI 上来一次，便于用户看到真实状态。 */

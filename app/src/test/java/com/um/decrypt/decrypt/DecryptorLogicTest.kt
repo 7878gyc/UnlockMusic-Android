@@ -63,8 +63,8 @@ class DecryptorLogicTest {
     @Test
     fun `kwm mask pads single char key`() {
         val key = ByteArray(8).also { it[0] = 1 }
-        val mask = KwmDecryptor.maskFromKey(key)
-        val expected = ByteArray(32) { i -> (KwmDecryptor.PRE_DEFINED_KEY[i].code xor '1'.code).toByte() }
+        val mask = KuwoDecryptor.maskFromKey(key)
+        val expected = ByteArray(32) { i -> (KuwoDecryptor.PRE_DEFINED_KEY[i].code xor '1'.code).toByte() }
         assertArrayEquals(expected, mask)
     }
 
@@ -72,7 +72,7 @@ class DecryptorLogicTest {
     fun `kwm mask repeats whole key string when shorter than 32`() {
         // 0xFFFFFFFFFFFFFFFF -> 18446744073709551615（20 位），需整串循环填充到 32
         val key = ByteArray(8) { 0xFF.toByte() }
-        val mask = KwmDecryptor.maskFromKey(key)
+        val mask = KuwoDecryptor.maskFromKey(key)
         val raw = "18446744073709551615"
         val filled = buildString {
             var i = 0
@@ -81,7 +81,7 @@ class DecryptorLogicTest {
                 i++
             }
         }
-        val expected = ByteArray(32) { i -> (KwmDecryptor.PRE_DEFINED_KEY[i].code xor filled[i].code).toByte() }
+        val expected = ByteArray(32) { i -> (KuwoDecryptor.PRE_DEFINED_KEY[i].code xor filled[i].code).toByte() }
         assertArrayEquals(expected, mask)
     }
 

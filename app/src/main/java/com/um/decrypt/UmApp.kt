@@ -8,8 +8,10 @@ import com.um.decrypt.core.TaskQueue
 import com.um.decrypt.core.TaskStore
 import com.um.decrypt.decrypt.DecryptorRegistry
 import com.um.decrypt.decrypt.KugouKggDecryptor
+import com.um.decrypt.decrypt.KuwoDecryptor
 import com.um.decrypt.keys.KeyVault
 import com.um.decrypt.keys.KugouKeyRepository
+import com.um.decrypt.keys.KuwoKeyRepository
 import com.um.decrypt.output.SafOutput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,14 +23,27 @@ class AppContainer(context: Context) {
     val settings: SettingsStore = SettingsStore(context)
     val safOutput: SafOutput = SafOutput(context)
 
-    val keyVault: KeyVault = KeyVault(context)
+    val kugouVault: KeyVault = KeyVault(context)
     val kugouKeys: KugouKeyRepository = KugouKeyRepository(
         settings = settings,
-        vault = keyVault,
+        vault = kugouVault,
+    )
+
+    val kuwoVault: KeyVault = KeyVault(
+        context = context,
+        fileName = "kuwo_keys.bin",
+        alias = "um_kuwo_keys",
+    )
+    val kuwoKeys: KuwoKeyRepository = KuwoKeyRepository(
+        settings = settings,
+        vault = kuwoVault,
     )
 
     val registry: DecryptorRegistry = DecryptorRegistry(
-        extra = listOf(KugouKggDecryptor(kugouKeys)),
+        extra = listOf(
+            KugouKggDecryptor(kugouKeys),
+            KuwoDecryptor(kuwoKeys),
+        ),
     )
 
     val engine: DecryptEngine = DecryptEngine(context, safOutput, registry)

@@ -3,7 +3,7 @@ package com.um.decrypt.decrypt
 /**
  * 解密器注册表。新增格式在这里加一行即可，核心 UI 不需要改动。
  *
- * M2 起 [KugouKggDecryptor] 需要注入密钥仓库，所以注册表由 AppContainer 构造。
+ * 需要注入密钥仓库的解密器（KGG / KWM v2）由 AppContainer 作为 extra 传入。
  */
 class DecryptorRegistry(extra: List<Decryptor> = emptyList()) {
 
@@ -11,7 +11,6 @@ class DecryptorRegistry(extra: List<Decryptor> = emptyList()) {
         NcmDecryptor(),
         KgmDecryptor(vpr = false),
         KgmDecryptor(vpr = true),
-        KwmDecryptor(),
     )
 
     /** 按文件头找解密器；返回 null 表示格式不受支持。 */

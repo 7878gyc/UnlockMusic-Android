@@ -11,14 +11,20 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 酷狗密钥的加密落盘（默认关闭，PRD §5.6）。
+ * 密钥的加密落盘（默认关闭，PRD §5.6）。
  *
  * 用 Android Keystore 里的 AES-256-GCM 密钥加密，密钥材料本身不出 TEE。
  * 文件格式：`[ivLen(1)][iv][ciphertext]`，明文是 `id\tekey` 行。
+ *
+ * 酷狗与酷我各用一个实例（不同文件、不同 Keystore 别名）。
  */
-class KeyVault(context: Context) {
+class KeyVault(
+    context: Context,
+    private val fileName: String = "kugou_keys.bin",
+    private val alias: String = "um_kugou_keys",
+) {
 
-    private val file = File(context.filesDir, FILE_NAME)
+    private val file = File(context.filesDir, fileName)
 
     fun save(keys: Map<String, String>) {
         val plaintext = keys.entries.joinToString("\n") { "${it.key}\t${it.value}" }
@@ -62,12 +68,12 @@ class KeyVault(context: Context) {
 
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
-                ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -80,8 +86,6 @@ class KeyVault(context: Context) {
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val ALIAS = "um_kugou_keys"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val FILE_NAME = "kugou_keys.bin"
     }
 }

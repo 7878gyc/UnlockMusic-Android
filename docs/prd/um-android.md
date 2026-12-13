@@ -23,6 +23,8 @@
 | v1.1 | 2026-12-12 | 增加酷狗概念版（`com.kugou.android.lite`）支持与客户端变体切换；`.kge` 纳入 M1 |
 | v1.2 | 2026-12-13 | 记录 M1 首轮真机实测：`.ncm` / `.kgm` 通过；`.kgma` / `.vpr` / `.kge` / `.kwm` 因缺样本标记为未验证 |
 | v1.3 | 2026-12-13 | M2 实现落地：`.kgg` 解密器、root/手动密钥通道、客户端变体切换、可选加密落盘；待真机验证 |
+| v1.4 | 2026-12-13 | M2 真机验收通过：`.kgg` 解密成功，输出 FLAC 的 PCM MD5 与原文件一致 |
+| v1.5 | 2026-12-13 | M3 实现落地：酷我 KWM v2 复用 QMC2 密码学 + 酷我 MMKV 密钥通道；待真机验证 |
 
 ---
 
@@ -96,13 +98,20 @@ Unlock Music 以 Web/CLI 为主，Android 端缺少原生、可持续维护的�
 | 酷狗 `.kgma` / `.vpr` | 完整 | **免密钥**，固定算法 | M1 | ⚠️ 未验证（暂无样本） |
 | 酷我 `.kwm`（普通音质） | 完整 | **免密钥**，固定算法 | M1 | ⚠️ 未验证（暂无样本） |
 | 酷狗 `.kge`（概念版缓存） | 完整 | **免密钥**，KGM v3 固定算法 | M1 | ⚠️ 未验证（暂无样本） |
-| 酷狗 `.kgg` / `.kgg.flac` | 完整 | **逐曲密钥**，按文件头 keyId 查 MMKV；MMKV 路径随客户端变体不同，见 §4.3 | M2 | ⚠️ 实现完成，待真机验证 |
-| 酷我 `.kwm`（至臻全景声/至臻母带） | 完整 | MMKV `…/cn.kuwo.player/files/mmkv/cn.kuwo.player.mmkv.defaultconfig` | M3 |
-| QQ `.mgg` / `.mflac`（旧客户端的 QTag/V1） | 残血 | ekey 内嵌在文件尾部 | M4 |
-| QQ `.mgg` / `.mflac`（新版 STag / musicex） | **不支持** | 不嵌 ekey，只能走 uin+authst API | 明确报错 + 提示降级客户端 |
+| 酷狗 `.kgg` / `.kgg.flac` | 完整 | **逐曲密钥**，按文件头 keyId 查 MMKV；MMKV 路径随客户端变体不同，见 §4.3 | M2 | ✅ 2026-12-13 真机实测通过（PCM MD5 一致） |
+| 酷我 `.kwm`（至臻全景声/至臻母带） | 完整 | MMKV `…/cn.kuwo.player/files/mmkv/cn.kuwo.player.mmkv.defaultconfig` | M3 | ⚠️ 实现完成，待真机验证 |
+| QQ `.mgg` / `.mflac`（旧客户端的 QTag/V1） | 残血 | ekey 内嵌在文件尾部 | M4 | 未开始 |
+| QQ `.mgg` / `.mflac`（新版 STag / musicex） | **不支持** | 不嵌 ekey，只能走 uin+authst API | 明确报错 + 提示降级客户端 | — |
 | 其他格式（`.qmc*`、`.tm*`、`.x2m`、`.bkc` 等） | — | 按需 | M5+ 或永不做 |
 
-> **M2 的三个未验证假设**（真机验证时要盯住）：
+> **M2 验证结论（2026-12-13）**：
+> 1. `.kgg` 头部 keyId 与 MMKV 的 audioHash **是同一套字符串**（已验证）；
+> 2. 概念版 MMKV 可被 `MmkvParser` 正确解析（已验证）；
+> 3. KernelSU 在 Android 16 上放行 `su -M -c cat`（已验证）。
+>
+> 踩过的坑（已修复并加回归测试）：`.kgg` 与 `.kgm` 魔数相同导致路由冲突；嗅探缓冲 64 字节不足以读取 KGG 的 idLength。
+>
+> **M2 原始未验证假设（历史记录）**：
 > 1. `.kgg` 头部的 keyId 与 MMKV 里的 audioHash 是同一套字符串；
 > 2. 酷狗 Android 的 MMKV 文件能被 `MmkvParser` 正确解析（结构来自公开实现）；
 > 3. KernelSU 在 Android 16 上放行 `su -M -c cat`。

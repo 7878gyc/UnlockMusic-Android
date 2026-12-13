@@ -1,0 +1,97 @@
+package com.um.decrypt.keys
+
+import com.um.decrypt.core.ErrorCode
+import com.um.decrypt.core.SettingsStore
+import com.um.decrypt.core.TaskLog
+import com.um.decrypt.core.UmException
+
+/**
+ * 酷我至臻（KWM v2）密钥仓库。
+ *
+ * MMKV 文件：`/data/data/cn.kuwo.player/files/mmkv/cn.kuwo.player.mmkv.defaultconfig`
+ * 条目形如 `sec_ekey#<rid>-<quality>` → ekey。
+ *
+ * 与酷狗一样：只读源文件、默认仅内存、可选 Keystore 加密落盘。
+ */
+class KuwoKeyRepository(
+    private val settings: SettingsStore,
+    private val rootReader: RootKeyReader = RootKeyReader(),
+    private val vault: KeyVault? = null,
+) {
+
+    private var cached: Map<String, String>? = null
+    private var source: String? = null
+
+    fun cachedCount(): Int = cached?.size ?: 0
+
+    fun sourceLabel(): String? = source
+
+    fun keys(): Map<String, String> {
+        cached?.let { return it }
+
+        if (settings.allowKeyDiskCache) {
+            vault?.load()?.takeIf { it.isNotEmpty() }?.let {
+                cached = it
+                source = "磁盘缓存（Keystore 加密）"
+                TaskLog.add("INFO", "-", "从加密磁盘缓存加载 ${it.size} 条酷我密钥")
+                return it
+            }
+        }
+
+        val result = rootReader.readFile(MMKV_PATH, MIRROR_MMKV_PATH, "酷我")
+            ?: throw UmException(
+                ErrorCode.KEY_PATH_MISSING,
+                "未读到酷我密钥文件；请确认已安装酷我并下载过至臻音质",
+            )
+
+        val map = runCatching { MmkvParser(result.bytes).readStringPairs().toMap() }
+            .getOrElse { throw UmException(ErrorCode.KEY_PARSE_FAILED, "酷我 MMKV 解析失败", it) }
+
+        if (map.isEmpty()) throw UmException(ErrorCode.KEY_PARSE_FAILED, "酷我 MMKV 中没有密钥")
+
+        cached = map
+        source = "root 读取 · ${result.method}"
+        if (settings.allowKeyDiskCache) {
+            runCatching { vault?.save(map) }
+        }
+        return map
+    }
+
+    /** 按 rid + 音质匹配 ekey；音质缺失时退化为 rid 前缀匹配。 */
+    fun ekeyFor(resourceId: Long, quality: String?): String? =
+        findKey(keys(), resourceId, quality)
+
+    fun importMmkv(bytes: ByteArray, label: String): Int {
+        val map = runCatching { MmkvParser(bytes).readStringPairs().toMap() }
+            .getOrElse { throw UmException(ErrorCode.KEY_PARSE_FAILED, "MMKV 解析失败", it) }
+        if (map.isEmpty()) throw UmException(ErrorCode.KEY_PARSE_FAILED, "MMKV 中没有可用密钥")
+        cached = map
+        source = "手动导入 · $label"
+        if (settings.allowKeyDiskCache) {
+            runCatching { vault?.save(map) }
+        }
+        TaskLog.add("INFO", "-", "手动导入 ${map.size} 条酷我密钥（$label）")
+        return map.size
+    }
+
+    fun clearCache() {
+        cached = null
+        source = null
+        runCatching { vault?.clear() }
+    }
+
+    companion object {
+        /** 纯匹配逻辑：先精确 rid+quality，再退化为 rid 前缀。 */
+        internal fun findKey(map: Map<String, String>, resourceId: Long, quality: String?): String? {
+            if (quality != null) {
+                map["sec_ekey#$resourceId-$quality"]?.let { return it }
+            }
+            val prefix = "sec_ekey#$resourceId-"
+            return map.entries.firstOrNull { it.key.startsWith(prefix) }?.value
+        }
+
+        private const val PACKAGE = "cn.kuwo.player"
+        const val MMKV_PATH = "/data/data/$PACKAGE/files/mmkv/$PACKAGE.mmkv.defaultconfig"
+        const val MIRROR_MMKV_PATH = "/data_mirror/data_ce/null/0/$PACKAGE/files/mmkv/$PACKAGE.mmkv.defaultconfig"
+    }
+}
