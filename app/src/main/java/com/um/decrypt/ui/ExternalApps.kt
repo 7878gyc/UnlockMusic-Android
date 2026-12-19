@@ -20,13 +20,13 @@ import android.widget.Toast
  */
 object ExternalApps {
 
-    private const val SALT_PLAYER = "com.salt.music"
-    private const val LYRICO = "com.lonx.lyrico"
-    private const val MUSIC_TAG = "com.xjcheng.musictageditor"
+    private const val SALT_PLAYER_PKG = "com.salt.music"
+    private const val LYRICO_PKG = "com.lonx.lyrico"
+    private const val MUSIC_TAG_PKG = "com.xjcheng.musictageditor"
 
     fun play(context: Context, uri: Uri, mime: String) {
         val intent = viewIntent(uri, mime, grantWrite = false)
-        if (tryStart(context, Intent(intent).setPackage(SALT_PLAYER))) return
+        if (tryStart(context, Intent(intent).setPackage(SALT_PLAYER_PKG))) return
         if (tryStartChooser(context, intent, "播放方式")) return
         toast(context, "没有可用的播放器")
     }
@@ -97,7 +97,7 @@ object ExternalApps {
     }
 
     enum class TagEditor(val label: String, val packageName: String) {
-        LYRICO("Lyrico", LYRICO),
-        MUSIC_TAG("MusicTag", MUSIC_TAG),
+        LYRICO("Lyrico", LYRICO_PKG),
+        MUSIC_TAG("MusicTag", MUSIC_TAG_PKG),
     }
 }
