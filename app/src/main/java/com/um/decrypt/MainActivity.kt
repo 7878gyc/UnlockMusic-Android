@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         var openedBatchId by remember { mutableStateOf<String?>(null) }
         var previewTarget by remember { mutableStateOf<Screen?>(null) }
         val backProgress = remember { Animatable(0f) }
+        val enterAlpha = remember { Animatable(1f) }
         val resetScope = rememberCoroutineScope()
 
         val tasks by vm.tasks.collectAsState()
@@ -118,24 +119,24 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.CreateDocument("application/zip"),
         ) { uri -> if (uri != null) vm.exportLogs(uri) }
 
-        // 预测性返回：下层渲染目标页作为预览，当前页跟随手势右移、缩小、淡出。
-        //
-        // 部分 Android 16 ROM（如 MagicOS 10）存在已知问题：手势过程中 progress 恒为 0，
-        // 只有 started/completed 回调。因此分两段：
-        // 1. 手势开始即启动兜底动画，让预览至少可见；
-        // 2. 一旦收到真实 progress（>0），立刻取消兜底并跟手。
+        // 预测性返回：
+        // - 有真实手势进度时：下层渲染目标页作为预览，当前页跟随进度右移、缩小、淡出；
+        // - 部分 Android 16 ROM（如 MagicOS 10）只派发事件、progress 恒为 0：基线兜底动画；
+        // - 另有 ROM 完全不派发预测事件（onBack 仅在松手时回调）：不渲染预览层，
+        //   只对当前页做单层退出 + 目标页淡入，避免双屏合成导致掉帧。
         PredictiveBackHandler(enabled = screen != Screen.Unlock) { progressEvents ->
-            TaskLog.add("INFO", "predictive-back", "开始：${screen.name} → ${backTargetOf(screen).name}")
             val target = backTargetOf(screen)
-            previewTarget = target
             var sawPositive = false
+            var previewActive = false
             var maxProgress = 0f
             var eventCount = 0
 
             val baseline = resetScope.launch {
                 delay(BASELINE_DELAY_MS)
-                // 只对"收到事件但进度恒为 0"的 ROM 启用兜底；正常设备此时已有真实进度
+                // 只对"收到事件但进度恒为 0"的 ROM 启用；正常设备此时已有真实进度
                 if (!sawPositive && eventCount > 0 && backProgress.value < 0.01f) {
+                    previewActive = true
+                    previewTarget = target
                     backProgress.animateTo(BASELINE_PROGRESS, tween(BASELINE_TWEEN_MS))
                 }
             }
@@ -149,23 +150,41 @@ class MainActivity : ComponentActivity() {
                         if (!sawPositive) {
                             sawPositive = true
                             baseline.cancel()
+                            previewActive = true
+                            previewTarget = target
                         }
                         backProgress.snapTo(p)
                     }
                 }
                 baseline.cancel()
-                // 手势完成：若进度不完整（含 ROM 不派发进度的情况），补一段短收尾动画
-                if (backProgress.value < 0.99f) {
-                    backProgress.animateTo(1f, tween(COMPLETE_TWEEN_MS))
+
+                if (previewActive) {
+                    // 预览已可见：补完剩余进度后切页
+                    if (backProgress.value < 0.99f) {
+                        backProgress.animateTo(1f, tween(COMPLETE_TWEEN_MS))
+                    }
+                    TaskLog.add(
+                        "INFO",
+                        "predictive-back",
+                        "返回完成（预览）：事件=$eventCount 最大进度=${"%.2f".format(maxProgress)}",
+                    )
+                    screen = target
+                    previewTarget = null
+                    backProgress.snapTo(0f)
+                } else {
+                    // 系统未派发可用进度：轻量单层过渡
+                    TaskLog.add(
+                        "INFO",
+                        "predictive-back",
+                        "返回完成（无预览，轻量过渡）：事件=$eventCount 最大进度=${"%.2f".format(maxProgress)}",
+                    )
+                    backProgress.animateTo(1f, tween(FALLBACK_EXIT_MS))
+                    screen = target
+                    previewTarget = null
+                    backProgress.snapTo(0f)
+                    enterAlpha.snapTo(0.35f)
+                    enterAlpha.animateTo(1f, tween(FALLBACK_ENTER_MS))
                 }
-                TaskLog.add(
-                    "INFO",
-                    "predictive-back",
-                    "返回完成：事件=$eventCount 最大进度=${"%.2f".format(maxProgress)}",
-                )
-                screen = target
-                previewTarget = null
-                backProgress.snapTo(0f)
             } catch (e: CancellationException) {
                 baseline.cancel()
                 TaskLog.add(
@@ -225,10 +244,12 @@ class MainActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         val p = backProgress.value
-                        translationX = p * size.width * 0.35f
+                        // 有预览层时跟手位移；无预览时走更轻的退出位移
+                        val travel = if (previewTarget != null) 0.35f else 0.22f
+                        translationX = p * size.width * travel
                         scaleX = 1f - 0.06f * p
                         scaleY = 1f - 0.06f * p
-                        alpha = 1f - 0.45f * p
+                        alpha = (1f - 0.95f * p) * enterAlpha.value
                     },
                 ) {
                     host(screen)
@@ -374,6 +395,8 @@ private const val BASELINE_TWEEN_MS = 160
 private const val BASELINE_PROGRESS = 0.55f
 private const val COMPLETE_TWEEN_MS = 120
 private const val CANCEL_TWEEN_MS = 160
+private const val FALLBACK_EXIT_MS = 150
+private const val FALLBACK_ENTER_MS = 130
 
 private fun clientLabel(value: String): String = when (value) {
     "standard" -> "标准版"
