@@ -94,6 +94,7 @@ private fun BatchCard(batch: DecryptBatch, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
         onClick = onClick,
     ) {
@@ -229,6 +230,7 @@ private fun SheetAction(label: String, icon: ImageVector, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         onClick = onClick,
     ) {
         Row(
@@ -252,6 +254,7 @@ private fun FileRow(task: DecryptTask, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         onClick = onClick,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

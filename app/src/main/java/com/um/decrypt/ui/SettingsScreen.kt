@@ -278,6 +278,7 @@ private fun SettingRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         onClick = onClick,
     ) {
         Row(

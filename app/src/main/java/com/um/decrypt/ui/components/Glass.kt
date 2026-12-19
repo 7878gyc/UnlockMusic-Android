@@ -62,6 +62,7 @@ fun GlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -82,6 +83,7 @@ fun ShortcutRow(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
         onClick = onClick,
     ) {
@@ -116,6 +118,7 @@ fun CapsuleBottomBar(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp).height(64.dp),
         shape = RoundedCornerShape(50),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)),
         shadowElevation = 4.dp,
     ) {
@@ -133,6 +136,7 @@ fun CapsuleBottomBar(
                     } else {
                         Color.Transparent
                     },
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = tab.onClick,
                 ) {
                     Column(
@@ -222,6 +226,7 @@ fun ChoiceChip(
         } else {
             MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
         },
+        contentColor = MaterialTheme.colorScheme.onSurface,
         onClick = onClick,
     ) {
         Text(

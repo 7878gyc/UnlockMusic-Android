@@ -56,6 +56,7 @@ fun UnlockScreen(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(64.dp),
             ) {
                 Column(
