@@ -30,6 +30,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.um.decrypt.core.TaskLog
 import com.um.decrypt.model.DecryptBatch
 import com.um.decrypt.model.buildBatches
 import com.um.decrypt.ui.AboutScreen
@@ -46,6 +47,7 @@ import com.um.decrypt.ui.components.CapsuleBottomBar
 import com.um.decrypt.ui.components.UmBackground
 import com.um.decrypt.ui.theme.UmTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Screen { Unlock, Prepare, History, BatchDetail, Settings, KeysKugou, KeysKuwo, About }
@@ -116,22 +118,64 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.CreateDocument("application/zip"),
         ) { uri -> if (uri != null) vm.exportLogs(uri) }
 
-        // 预测性返回：手势进行中实时更新进度，下层渲染目标页作为预览，当前页跟随手势右移缩小。
+        // 预测性返回：下层渲染目标页作为预览，当前页跟随手势右移、缩小、淡出。
+        //
+        // 部分 Android 16 ROM（如 MagicOS 10）存在已知问题：手势过程中 progress 恒为 0，
+        // 只有 started/completed 回调。因此分两段：
+        // 1. 手势开始即启动兜底动画，让预览至少可见；
+        // 2. 一旦收到真实 progress（>0），立刻取消兜底并跟手。
         PredictiveBackHandler(enabled = screen != Screen.Unlock) { progressEvents ->
-            previewTarget = backTargetOf(screen)
+            TaskLog.add("INFO", "predictive-back", "开始：${screen.name} → ${backTargetOf(screen).name}")
+            val target = backTargetOf(screen)
+            previewTarget = target
+            var sawPositive = false
+            var maxProgress = 0f
+            var eventCount = 0
+
+            val baseline = resetScope.launch {
+                delay(BASELINE_DELAY_MS)
+                // 只对"收到事件但进度恒为 0"的 ROM 启用兜底；正常设备此时已有真实进度
+                if (!sawPositive && eventCount > 0 && backProgress.value < 0.01f) {
+                    backProgress.animateTo(BASELINE_PROGRESS, tween(BASELINE_TWEEN_MS))
+                }
+            }
+
             try {
                 progressEvents.collect { event ->
-                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                    val p = event.progress.coerceIn(0f, 1f)
+                    eventCount++
+                    maxProgress = maxOf(maxProgress, p)
+                    if (p > 0.01f) {
+                        if (!sawPositive) {
+                            sawPositive = true
+                            baseline.cancel()
+                        }
+                        backProgress.snapTo(p)
+                    }
                 }
-                // 手势完成：切换页面并复位
-                val target = backTargetOf(screen)
+                baseline.cancel()
+                // 手势完成：若进度不完整（含 ROM 不派发进度的情况），补一段短收尾动画
+                if (backProgress.value < 0.99f) {
+                    backProgress.animateTo(1f, tween(COMPLETE_TWEEN_MS))
+                }
+                TaskLog.add(
+                    "INFO",
+                    "predictive-back",
+                    "返回完成：事件=$eventCount 最大进度=${"%.2f".format(maxProgress)}",
+                )
                 screen = target
                 previewTarget = null
                 backProgress.snapTo(0f)
             } catch (e: CancellationException) {
-                // 手势取消：动画回弹后移除预览层。此协程已被取消，用独立 scope 做回弹。
+                baseline.cancel()
+                TaskLog.add(
+                    "INFO",
+                    "predictive-back",
+                    "返回取消：事件=$eventCount 最大进度=${"%.2f".format(maxProgress)}",
+                )
+                // 此协程已被取消，用独立 scope 做回弹动画
                 resetScope.launch {
-                    backProgress.animateTo(0f, tween(160))
+                    backProgress.animateTo(0f, tween(CANCEL_TWEEN_MS))
                     previewTarget = null
                 }
                 throw e
@@ -324,6 +368,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private const val BASELINE_DELAY_MS = 90L
+private const val BASELINE_TWEEN_MS = 160
+private const val BASELINE_PROGRESS = 0.55f
+private const val COMPLETE_TWEEN_MS = 120
+private const val CANCEL_TWEEN_MS = 160
 
 private fun clientLabel(value: String): String = when (value) {
     "standard" -> "标准版"
