@@ -4,18 +4,66 @@
 
 - 产品级规格：[`docs/prd/um-android.md`](docs/prd/um-android.md)
 - 实现工单：[`.scratch/um-android/issues/`](.scratch/um-android/issues/)
-- 第三方许可：[`NOTICE`](NOTICE)
+- 许可证：[`LICENSE`](LICENSE)（MIT）
+- 第三方声明：[`NOTICE`](NOTICE)
+
+> 仅供管理个人已购 / 已下载的音乐文件；不上传任何数据，不提供资源下载或会员绕过能力。
+
+## 功能
+
+- **格式支持**：`.ncm`、`.kgg` / `.kgg.flac`、`.kgm` / `.kgma` / `.vpr`、`.kge`、`.kwm`（v1 与 v2 至臻）
+- **密钥获取**：
+  - 酷狗 `.kgg`：root 读取（`su -M` → `nsenter` → `/data_mirror` 三级回退，只执行 `cat`）或手动导入 MMKV（`mggkey_multi_process`）
+  - 酷我至臻：root 读取或手动导入 `cn.kuwo.player.mmkv.defaultconfig`
+  - 酷狗客户端变体：自动探测 / 标准版 / 概念版
+  - 密钥默认只在内存中；可选 Keystore 加密落盘（默认关闭）；密钥永不写入日志
+  - 重复读取按键比对后合并（新增/更新/保留旧条目）
+- **转换流程**：
+  - 一次「启动转换器」= 一个批次：配置页选文件、输出目录、选项、看解密预览
+  - 并发解密 1 / 2 / 3 可配（默认 1）
+  - 输出默认平铺、重名加 ` (1)`；可选「覆盖已有文件」「删除源文件」（均需二次确认）
+  - 可选自动删除音质后缀（`_SQ` / `_MQ` / `_HQ`，默认关闭）
+  - 原加密文件默认保留、不修改；不转码，输出扩展名按容器魔数决定
+  - 流式处理，大文件不 OOM；中断不留半成品
+- **历史**：按批次卡片展示（启动时间 / 总数 / 成功 / 失败 / 跳过），点入只读文件列表
+- **已解密文件操作**（原生 Intent，不捆绑第三方 SDK）：SaltPlayer 播放、Lyrico 编辑标签、MusicTag 编辑标签、分享
+- **诊断**：21 个稳定错误码、日志浮层、导出 ZIP（`logs.txt` + `tasks.tsv`），默认脱敏
+- **界面**：Material You + 暖色渐变 + 半透明圆角卡片 + 胶囊底栏（解锁 / 设置）；支持预测性返回
 
 ## 当前进度
 
 | 里程碑 | 状态 |
 | --- | --- |
-| M1 免密钥 MVP（`.ncm` / `.kgm` / `.kgma` / `.vpr` / `.kge` / 普通 `.kwm`） | 实现中 |
+| M1 免密钥 MVP（`.ncm` / `.kgm` / `.kgma` / `.vpr` / `.kge` / 普通 `.kwm`） | ✅ `.ncm`、`.kgm` 真机实测通过；其余免密钥格式待样本验证（实验性） |
 | M2 酷狗 `.kgg`（标准版 + 概念版） | ✅ 真机验收通过（PCM MD5 一致） |
 | M3 酷我至臻（KWM v2） | 实现完成，待真机验证 |
 | M4 QQ 旧客户端残血 | 未开始 |
 
 标签读写、自动刮削、Lyrico 兼容层不在本仓库当前范围（见 PRD §15）。
+
+## 支持的格式
+
+| 格式 | 密钥 | 验证状态 | 说明 |
+| --- | --- | --- | --- |
+| `.ncm` | 文件头内嵌 | ✅ 已实测 | 网易云；输出原容器，不转码 |
+| `.kgm` | 免密钥 | ✅ 已实测 | 酷狗旧格式 |
+| `.kgma` / `.vpr` | 免密钥 | ⚠️ 未验证 | 酷狗旧格式；尚未用真实样本跑过 |
+| `.kge` | 免密钥 | ⚠️ 未验证 | 酷狗概念版缓存；KGM v3 家族 |
+| `.kwm`（v1） | 免密钥 | ⚠️ 未验证 | 酷我旧版 |
+| `.kwm`（v2 至臻） | 酷我 MMKV `sec_ekey#rid-quality` | ⚠️ 待验证 | 与酷狗 v5 同一套 QMC2 密码学 |
+| `.kgg` / `.kgg.flac` | MMKV 逐曲密钥 | ✅ 已实测 | 酷狗 v5；需 root 读取或手动导入 `mggkey_multi_process` |
+
+⚠️ 标记的格式按**实验性**对待：可以导入尝试，失败只影响该文件，不影响已验证格式。
+不支持的扩展名在导入时会被跳过并提示数量。
+
+## 权限与隐私
+
+- 不申请存储读写权限：文件通过 SAF 选择，授权持久化。
+- 申请 `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_DATA_SYNC` 用于批量解密进度通知；`POST_NOTIFICATIONS` 用于显示该通知。
+- Manifest 的 `<queries>` 仅声明 SaltPlayer / Lyrico / MusicTag 三个包与 `VIEW` / `SEND` + `audio/*` 意图，用于 Android 11+ 唤起外部应用；**不使用 `QUERY_ALL_PACKAGES`**。
+- 所有解密、密钥解析、日志都在本机完成；无网络权限申请，未集成任何统计或联网 SDK。
+- root 读取只执行只读的 `cat`，不写入、不移动、不删除任何文件。
+- 唯一可能的删除操作是用户显式开启「删除源文件」后的原加密文件删除（仅解密成功后执行）。
 
 ## 构建
 
@@ -25,6 +73,7 @@
   1. `./gradlew testDebugUnitTest`（只跑纯逻辑单测）
   2. `./gradlew assembleDebug`
   3. 上传 `app-debug-apk` 工件
+  4. 调用 Telegram Bot API 把 APK 发到指定会话
 
 从 Actions 运行页下载 `app-debug-apk` 即可安装。debug 包用 debug 签名，能装、能跑，但不能与 release 包互相覆盖升级。
 
@@ -45,30 +94,6 @@ keytool -genkeypair -v \
 ```
 
 把 `local.properties.example` 复制为 `local.properties` 并填好四项。**备份三样到密码管理器**：`.jks` 文件本体、storePassword、keyPassword——少任何一样都无法覆盖升级。
-
-## 支持的格式（M1）
-
-| 格式 | 密钥 | 验证状态 | 说明 |
-| --- | --- | --- | --- |
-| `.ncm` | 文件头内嵌 | ✅ 已实测 | 网易云；输出原容器，不转码 |
-| `.kgm` | 免密钥 | ✅ 已实测 | 酷狗旧格式 |
-| `.kgma` / `.vpr` | 免密钥 | ⚠️ 未验证 | 酷狗旧格式；尚未用真实样本跑过 |
-| `.kge` | 免密钥 | ⚠️ 未验证 | 酷狗概念版缓存；KGM v3 家族，魔数待确认 |
-| `.kwm`（v1） | 免密钥 | ⚠️ 未验证 | 酷我旧版 |
-| `.kwm`（v2 至臻） | 酷我 MMKV `sec_ekey#rid-quality` | ⚠️ 待验证 | 与酷狗 v5 同一套 QMC2 密码学 |
-| `.kgg` / `.kgg.flac` | MMKV 逐曲密钥 | ✅ 已实测 | 酷狗 v5；需 root 读取或手动导入 `mggkey_multi_process` |
-
-⚠️ 标记的格式按**实验性**对待：可以导入尝试，失败只影响该文件，不影响已验证格式。
-
-不支持的扩展名在导入时会被跳过并提示数量。
-
-## 已知限制
-
-- 只处理 SAF 选入的文件/目录**第一层**，不递归子目录。
-- 输出全部平铺到所选目录，重名自动加 ` (1)`。
-- 原加密文件默认保留；配置页可选「覆盖已有文件」与「删除源文件」（均需二次确认，删除仅在解密成功后执行）。
-- 不做转码，输出扩展名按解密后的真实容器决定。
-- 音频正确性靠人工用真实样本验证；CI 只覆盖查表、掩码、命名等纯逻辑。
 
 ## 构建产物推送到 Telegram
 
@@ -91,9 +116,25 @@ CI 在 `assembleDebug` 之后会调用 Telegram Bot API，把 APK 发到指定�
 
 - 两个 secret 都没配时，该步骤自动跳过，不影响构建；
 - 发送失败只会在日志里报错，**不会把构建标红**（`continue-on-error`）；
-- Bot API 单文件上限 50 MB，当前 debug APK 约 16 MB；
+- Bot API 单文件上限 50 MB，当前 debug APK 约 17 MB；
 - 只上传 debug 包；release 包仍走本地签名流程。
+
+## 已知限制
+
+- 只处理 SAF 选入的文件/目录**第一层**，不递归子目录。
+- 输出全部平铺到所选目录，不保留原目录结构。
+- 不做转码，输出扩展名按解密后的真实容器决定。
+- 音频正确性靠人工用真实样本验证；CI 只覆盖查表、掩码、命名、编解码等纯逻辑。
+- 预测性返回依赖系统派发手势进度：系统不派发或进度恒为 0 的设备（部分国产 ROM）上，返回为无动画直接切换；仅有系统派发真实进度的设备才有跟手预览。
+- 外部标签编辑器（Lyrico / MusicTag）需已安装且声明能接收 `audio/*` 的 `VIEW`/`SEND` 意图；否则会提示未安装或打开其主界面。
+- QQ 新版 STag 格式（不嵌 ekey）明确不支持，会报 `E3003`。
 
 ## 许可
 
-本仓库移植了若干 MIT 项目中的解密算法，出处与声明见 [`NOTICE`](NOTICE)。仅供个人已购/已下载音乐的管理使用。
+本项目以 **MIT** 许可证发布，全文见 [`LICENSE`](LICENSE)。
+
+解密算法移植自以下 MIT 项目，出处与声明见 [`NOTICE`](NOTICE)：
+
+- [unlock-music](https://git.unlock-music.dev/um/) — NCM、KWM 算法参考
+- [OpenConverter](https://github.com/nowa277/OpenConverter) — KGM/KGMA/VPR、KGG v5、QMC2 算法参考
+- MyKgmWasm（作者 huangbao）— KGM 算法原始来源

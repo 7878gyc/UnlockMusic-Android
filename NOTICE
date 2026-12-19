@@ -1,8 +1,10 @@
 UM-Android
 ==========
 
-本项目的部分解密算法移植自以下 MIT 许可的开源项目。算法与格式本身不受版权保护，
-但为遵守 MIT 许可证与尊重原作者，在此保留出处与声明。
+本项目（UM-Android）以 MIT 许可证发布，全文见仓库根目录 LICENSE 文件。
+
+本项目移植了以下 MIT 许可开源项目中的部分解密算法与查表数据。算法与文件格式本身
+不受版权保护，但为遵守 MIT 许可证并尊重原作者，在此保留出处与声明：
 
 1. unlock-music
    - 项目主页：https://git.unlock-music.dev/um/
@@ -11,13 +13,22 @@ UM-Android
 
 2. OpenConverter
    - 项目主页：https://github.com/nowa277/OpenConverter
-   - 说明：KGM/KGMA/VPR（酷狗）解密算法与查表数据的参考实现。
+   - 说明：KGM/KGMA/VPR（酷狗）解密算法、KGG v5 头/ekey/QMC2 流密码与查表数据、
+          以及酷我 KWM v2 的 QMC2 复用方式的参考实现。
    - 许可：MIT
 
 3. MyKgmWasm
    - 作者：huangbao
    - 说明：上述 KGM 实现的原始算法来源。
    - 许可：MIT
+
+以下应用仅通过系统 Intent 交互，**未捆绑其任何代码或资源**：
+- Salt Player（com.salt.music）—— 播放
+- Lyrico（com.lonx.lyrico）—— 标签编辑
+- MusicTag（com.xjcheng.musictageditor）—— 标签编辑
+
+第三方依赖（AndroidX、Jetpack Compose、Kotlin、Kotlin Coroutines）分别遵循
+Apache-2.0 / MIT 等各自许可证，详见各依赖的 LICENSE/NOTICE 文件。
 
 MIT License
 -----------

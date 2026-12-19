@@ -62,7 +62,7 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     "· unlock-music — NCM、KWM 算法参考\n" +
                     "· OpenConverter — KGM/KGMA/VPR、KGG v5、QMC2 算法参考\n" +
                     "· MyKgmWasm — KGM 算法的原始来源\n\n" +
-                    "以上项目均采用 MIT 许可证。完整声明见仓库根目录 NOTICE 文件。",
+                    "以上项目均采用 MIT 许可证。本应用同样以 MIT 许可证发布，完整声明见仓库根目录 LICENSE 与 NOTICE 文件。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
