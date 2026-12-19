@@ -26,6 +26,7 @@ class DecryptEngine(
     private val context: Context,
     private val output: SafOutput,
     private val registry: DecryptorRegistry,
+    private val settings: SettingsStore,
 ) {
 
     private val outputLock = kotlinx.coroutines.sync.Mutex()
@@ -53,7 +54,10 @@ class DecryptEngine(
                 } ?: throw UmException(ErrorCode.READ_FAILED)
 
                 val extension = AudioSniff.extensionOrThrow(readHeadFromFile(temp, 16))
-                val baseName = OutputNaming.baseNameOf(task.displayName)
+                val baseName = OutputNaming.baseNameOf(
+                    task.displayName,
+                    stripQualitySuffix = settings.autoStripQualitySuffix,
+                )
                 // 并发解密时，命名与写入必须串行，否则两个任务可能解析出同一个输出名
                 val (finalName, outputUri) = outputLock.withLock {
                     val existing = output.existingNames(treeUri)

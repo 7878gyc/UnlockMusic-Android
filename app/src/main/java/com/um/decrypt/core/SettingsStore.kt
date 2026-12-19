@@ -27,6 +27,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_KUGOU_CLIENT, "auto") ?: "auto"
         set(value) = prefs.edit().putString(KEY_KUGOU_CLIENT, value).apply()
 
+    /** 自动去掉文件名末尾的音质后缀 _SQ / _MQ / _HQ，默认关闭。 */
+    var autoStripQualitySuffix: Boolean
+        get() = prefs.getBoolean(KEY_STRIP_QUALITY, false)
+        set(value) = prefs.edit().putBoolean(KEY_STRIP_QUALITY, value).apply()
+
     /** 密钥加密落盘开关，默认关闭（PRD §5.6）。 */
     var allowKeyDiskCache: Boolean
         get() = prefs.getBoolean(KEY_KEY_DISK, false)
@@ -40,5 +45,6 @@ class SettingsStore(context: Context) {
         const val KEY_CONCURRENCY = "concurrency"
         const val MAX_CONCURRENCY = 3
         const val KEY_KUGOU_CLIENT = "kugou_client"
+        const val KEY_STRIP_QUALITY = "auto_strip_quality_suffix"
     }
 }

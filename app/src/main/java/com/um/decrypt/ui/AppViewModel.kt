@@ -60,6 +60,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var redactLogs: Boolean by mutableStateOf(container.settings.redactLogs)
         private set
 
+    var autoStripQualitySuffix: Boolean by mutableStateOf(container.settings.autoStripQualitySuffix)
+        private set
+
     var allowKeyDiskCache: Boolean by mutableStateOf(container.settings.allowKeyDiskCache)
         private set
 
@@ -193,6 +196,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun updateRedactLogs(value: Boolean) {
         container.settings.redactLogs = value
         redactLogs = value
+    }
+
+    fun updateAutoStripQualitySuffix(value: Boolean) {
+        container.settings.autoStripQualitySuffix = value
+        autoStripQualitySuffix = value
     }
 
     fun updateAllowKeyDiskCache(value: Boolean) {

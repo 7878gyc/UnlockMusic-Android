@@ -4,6 +4,7 @@ package com.um.decrypt.output
  * 输出命名策略（PRD §5.5）。
  *
  * - 去掉加密后缀，只保留原曲名
+ * - 可选去掉音质后缀（`_SQ` / `_MQ` / `_HQ`），默认关闭，由全局设置控制
  * - 默认平铺，不保留目录结构
  * - 重名时追加 ` (1)`、` (2)`……，且必须与目标目录中已存在的文件查重
  */
@@ -16,16 +17,35 @@ object OutputNaming {
         ".ncm", ".kgm", ".kgma", ".vpr", ".kge", ".kwm", ".kgg", ".mgg", ".mflac",
     )
 
-    /** 从原始文件名得到输出曲名（不含扩展名）。 */
-    fun baseNameOf(fileName: String): String {
+    /** 需要去掉的音质后缀，仅在文件名末尾匹配、忽略大小写。 */
+    private val QUALITY_SUFFIXES = listOf("_SQ", "_MQ", "_HQ")
+
+    /**
+     * 从原始文件名得到输出曲名（不含扩展名）。
+     *
+     * @param stripQualitySuffix true 时去掉末尾的 `_SQ` / `_MQ` / `_HQ`
+     */
+    fun baseNameOf(fileName: String, stripQualitySuffix: Boolean = false): String {
         val lower = fileName.lowercase()
-        for (suffix in DOUBLE_SUFFIXES) {
-            if (lower.endsWith(suffix)) return fileName.dropLast(suffix.length)
+        val stripped = when {
+            DOUBLE_SUFFIXES.any { lower.endsWith(it) } ->
+                fileName.dropLast(DOUBLE_SUFFIXES.first { lower.endsWith(it) }.length)
+
+            ENCRYPTED_SUFFIXES.any { lower.endsWith(it) } ->
+                fileName.dropLast(ENCRYPTED_SUFFIXES.first { lower.endsWith(it) }.length)
+
+            else -> fileName.substringBeforeLast('.', fileName)
         }
-        for (suffix in ENCRYPTED_SUFFIXES) {
-            if (lower.endsWith(suffix)) return fileName.dropLast(suffix.length)
+        return if (stripQualitySuffix) stripQuality(stripped) else stripped
+    }
+
+    private fun stripQuality(name: String): String {
+        for (suffix in QUALITY_SUFFIXES) {
+            if (name.endsWith(suffix, ignoreCase = true)) {
+                return name.dropLast(suffix.length).trimEnd()
+            }
         }
-        return fileName.substringBeforeLast('.', fileName)
+        return name
     }
 
     /**

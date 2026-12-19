@@ -1,6 +1,7 @@
 package com.um.decrypt.ui
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -132,6 +133,7 @@ fun BatchDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     var actionTarget by remember { mutableStateOf<DecryptTask?>(null) }
+    val context = LocalContext.current
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -164,8 +166,14 @@ fun BatchDetailScreen(
                 FileRow(
                     task = task,
                     onClick = {
-                        if (task.state == TaskState.SUCCESS && !task.outputUri.isNullOrEmpty()) {
-                            actionTarget = task
+                        when {
+                            task.state != TaskState.SUCCESS -> Unit
+                            task.outputUri.isNullOrEmpty() -> Toast.makeText(
+                                context,
+                                "该记录来自旧版本，缺少输出信息；请重新解密后再操作",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            else -> actionTarget = task
                         }
                     },
                 )

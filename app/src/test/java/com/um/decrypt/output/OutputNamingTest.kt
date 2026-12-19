@@ -51,4 +51,34 @@ class OutputNamingTest {
         val name = OutputNaming.resolve("   ", "mp3", exists = { false })
         assertEquals("untitled.mp3", name)
     }
+
+    @Test
+    fun `quality suffix is kept by default`() {
+        assertEquals("陈奕迅 - 十年_SQ", OutputNaming.baseNameOf("陈奕迅 - 十年_SQ.kgg.flac"))
+        assertEquals("song_MQ", OutputNaming.baseNameOf("song_MQ.ncm"))
+    }
+
+    @Test
+    fun `quality suffix is stripped when enabled`() {
+        assertEquals("陈奕迅 - 十年", OutputNaming.baseNameOf("陈奕迅 - 十年_SQ.kgg.flac", stripQualitySuffix = true))
+        assertEquals("song", OutputNaming.baseNameOf("song_MQ.ncm", stripQualitySuffix = true))
+        assertEquals("song", OutputNaming.baseNameOf("song_HQ.kgm", stripQualitySuffix = true))
+    }
+
+    @Test
+    fun `quality suffix match is case insensitive`() {
+        assertEquals("song", OutputNaming.baseNameOf("song_sq.kgg", stripQualitySuffix = true))
+        assertEquals("song", OutputNaming.baseNameOf("song_Mq.ncm", stripQualitySuffix = true))
+    }
+
+    @Test
+    fun `quality suffix inside name is not touched`() {
+        assertEquals("a_SQ_b", OutputNaming.baseNameOf("a_SQ_b.ncm", stripQualitySuffix = true))
+        assertEquals("song_SQ2", OutputNaming.baseNameOf("song_SQ2.ncm", stripQualitySuffix = true))
+    }
+
+    @Test
+    fun `quality suffix stripping keeps other suffixes intact`() {
+        assertEquals("artist - title", OutputNaming.baseNameOf("artist - title_HQ.kwm", stripQualitySuffix = true))
+    }
 }

@@ -51,7 +51,7 @@ class AppContainer(context: Context) {
         ),
     )
 
-    val engine: DecryptEngine = DecryptEngine(context, safOutput, registry)
+    val engine: DecryptEngine = DecryptEngine(context, safOutput, registry, settings)
     val queue: TaskQueue = TaskQueue(TaskStore(context), engine, scope)
 }
 

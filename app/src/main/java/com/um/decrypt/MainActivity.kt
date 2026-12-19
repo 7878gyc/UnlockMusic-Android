@@ -3,12 +3,14 @@ package com.um.decrypt
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,9 +24,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.um.decrypt.model.DecryptBatch
 import com.um.decrypt.model.buildBatches
 import com.um.decrypt.ui.AboutScreen
 import com.um.decrypt.ui.AppViewModel
@@ -39,8 +45,17 @@ import com.um.decrypt.ui.components.BottomTab
 import com.um.decrypt.ui.components.CapsuleBottomBar
 import com.um.decrypt.ui.components.UmBackground
 import com.um.decrypt.ui.theme.UmTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private enum class Screen { Unlock, Prepare, History, BatchDetail, Settings, KeysKugou, KeysKuwo, About }
+
+private fun backTargetOf(screen: Screen): Screen = when (screen) {
+    Screen.Prepare, Screen.History, Screen.Settings -> Screen.Unlock
+    Screen.BatchDetail -> Screen.History
+    Screen.KeysKugou, Screen.KeysKuwo, Screen.About -> Screen.Settings
+    Screen.Unlock -> Screen.Unlock
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -56,23 +71,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun AppRoot(vm: AppViewModel) {
         var screen by remember { mutableStateOf(Screen.Unlock) }
         var openedBatchId by remember { mutableStateOf<String?>(null) }
-
-        BackHandler(enabled = screen != Screen.Unlock) {
-            screen = when (screen) {
-                Screen.Prepare, Screen.History, Screen.Settings -> Screen.Unlock
-                Screen.BatchDetail -> Screen.History
-                Screen.KeysKugou, Screen.KeysKuwo, Screen.About -> Screen.Settings
-                Screen.Unlock -> Screen.Unlock
-            }
-        }
+        var previewTarget by remember { mutableStateOf<Screen?>(null) }
+        val backProgress = remember { Animatable(0f) }
+        val resetScope = rememberCoroutineScope()
 
         val tasks by vm.tasks.collectAsState()
         val batchMetas by vm.batches.collectAsState()
-        val running by vm.running.collectAsState()
         val batches = remember(tasks, batchMetas) { buildBatches(tasks, batchMetas) }
 
         val pickFiles = rememberLauncherForActivityResult(
@@ -107,130 +116,209 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.CreateDocument("application/zip"),
         ) { uri -> if (uri != null) vm.exportLogs(uri) }
 
+        // 预测性返回：手势进行中实时更新进度，下层渲染目标页作为预览，当前页跟随手势右移缩小。
+        PredictiveBackHandler(enabled = screen != Screen.Unlock) { progressEvents ->
+            previewTarget = backTargetOf(screen)
+            try {
+                progressEvents.collect { event ->
+                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
+                // 手势完成：切换页面并复位
+                val target = backTargetOf(screen)
+                screen = target
+                previewTarget = null
+                backProgress.snapTo(0f)
+            } catch (e: CancellationException) {
+                // 手势取消：动画回弹后移除预览层。此协程已被取消，用独立 scope 做回弹。
+                resetScope.launch {
+                    backProgress.animateTo(0f, tween(160))
+                    previewTarget = null
+                }
+                throw e
+            }
+        }
+
         LaunchedEffect(screen) {
             if (screen == Screen.Settings) vm.refreshRootStatus()
         }
 
-        val historySubtitle = if (batches.isEmpty()) {
-            "未找到任务历史"
-        } else {
-            "共 ${batches.size} 次转换"
+        val historySubtitle = if (batches.isEmpty()) "未找到任务历史" else "共 ${batches.size} 次转换"
+
+        val host: @Composable (Screen) -> Unit = { target ->
+            ScreenHost(
+                vm = vm,
+                screen = target,
+                batches = batches,
+                openedBatchId = openedBatchId,
+                historySubtitle = historySubtitle,
+                onNavigate = { screen = it },
+                onOpenBatch = { id ->
+                    openedBatchId = id
+                    screen = Screen.BatchDetail
+                },
+                onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+                onPickOutput = { pickDirectory.launch(null) },
+                onImportKugouKeys = { importKugouKeys.launch(arrayOf("*/*")) },
+                onImportKuwoKeys = { importKuwoKeys.launch(arrayOf("*/*")) },
+                onExportLogs = { exportLogs.launch("um-android-logs.zip") },
+            )
         }
 
         UmBackground {
-            Scaffold(
-                containerColor = Color.Transparent,
-                bottomBar = {
-                    if (screen == Screen.Unlock || screen == Screen.Settings) {
-                        CapsuleBottomBar(
-                            items = listOf(
-                                BottomTab(
-                                    label = "解锁",
-                                    icon = Icons.Rounded.LockOpen,
-                                    selected = screen == Screen.Unlock,
-                                    onClick = { screen = Screen.Unlock },
-                                ),
-                                BottomTab(
-                                    label = "设置",
-                                    icon = Icons.Rounded.Settings,
-                                    selected = screen == Screen.Settings,
-                                    onClick = { screen = Screen.Settings },
-                                ),
+            Box(modifier = Modifier.fillMaxSize()) {
+                previewTarget?.let { target ->
+                    Box(
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            val p = backProgress.value
+                            scaleX = 0.94f + 0.06f * p
+                            scaleY = 0.94f + 0.06f * p
+                            alpha = 0.35f + 0.65f * p
+                        },
+                    ) {
+                        host(target)
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val p = backProgress.value
+                        translationX = p * size.width * 0.35f
+                        scaleX = 1f - 0.06f * p
+                        scaleY = 1f - 0.06f * p
+                        alpha = 1f - 0.45f * p
+                    },
+                ) {
+                    host(screen)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ScreenHost(
+        vm: AppViewModel,
+        screen: Screen,
+        batches: List<DecryptBatch>,
+        openedBatchId: String?,
+        historySubtitle: String,
+        onNavigate: (Screen) -> Unit,
+        onOpenBatch: (String) -> Unit,
+        onPickFiles: () -> Unit,
+        onPickOutput: () -> Unit,
+        onImportKugouKeys: () -> Unit,
+        onImportKuwoKeys: () -> Unit,
+        onExportLogs: () -> Unit,
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                if (screen == Screen.Unlock || screen == Screen.Settings) {
+                    CapsuleBottomBar(
+                        items = listOf(
+                            BottomTab(
+                                label = "解锁",
+                                icon = Icons.Rounded.LockOpen,
+                                selected = screen == Screen.Unlock,
+                                onClick = { onNavigate(Screen.Unlock) },
                             ),
-                        )
-                    }
-                },
-            ) { padding ->
-                Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                    when (screen) {
-                        Screen.Unlock -> UnlockScreen(
-                            outputLabel = vm.outputPathLabel,
-                            historySubtitle = historySubtitle,
-                            pendingCount = batches.sumOf { it.pending },
-                            onStartConversion = { screen = Screen.Prepare },
-                            onResumePending = {
-                                vm.retryPending()
-                                screen = Screen.History
-                            },
-                            onOpenHistory = { screen = Screen.History },
-                            onOpenSettings = { screen = Screen.Settings },
-                        )
+                            BottomTab(
+                                label = "设置",
+                                icon = Icons.Rounded.Settings,
+                                selected = screen == Screen.Settings,
+                                onClick = { onNavigate(Screen.Settings) },
+                            ),
+                        ),
+                    )
+                }
+            },
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                when (screen) {
+                    Screen.Unlock -> UnlockScreen(
+                        outputLabel = vm.outputPathLabel,
+                        historySubtitle = historySubtitle,
+                        pendingCount = batches.sumOf { it.pending },
+                        onStartConversion = { onNavigate(Screen.Prepare) },
+                        onResumePending = {
+                            vm.retryPending()
+                            onNavigate(Screen.History)
+                        },
+                        onOpenHistory = { onNavigate(Screen.History) },
+                        onOpenSettings = { onNavigate(Screen.Settings) },
+                    )
 
-                        Screen.Prepare -> PrepareScreen(
-                            files = vm.stagedFiles,
-                            skipped = vm.stagedSkipped,
-                            outputPath = vm.outputPathLabel,
-                            overwriteExisting = vm.overwriteExisting,
-                            deleteSourceFile = vm.deleteSourceFile,
-                            onBack = { screen = Screen.Unlock },
-                            onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
-                            onPickOutput = { pickDirectory.launch(null) },
-                            onRemoveFile = vm::removeStaged,
-                            onClearFiles = vm::clearStaged,
-                            onOverwriteChange = vm::updateOverwriteExisting,
-                            onDeleteSourceChange = vm::updateDeleteSourceFile,
-                            onStart = {
-                                if (vm.startBatch() != null) screen = Screen.History
-                            },
-                        )
+                    Screen.Prepare -> PrepareScreen(
+                        files = vm.stagedFiles,
+                        skipped = vm.stagedSkipped,
+                        outputPath = vm.outputPathLabel,
+                        overwriteExisting = vm.overwriteExisting,
+                        deleteSourceFile = vm.deleteSourceFile,
+                        onBack = { onNavigate(Screen.Unlock) },
+                        onPickFiles = onPickFiles,
+                        onPickOutput = onPickOutput,
+                        onRemoveFile = vm::removeStaged,
+                        onClearFiles = vm::clearStaged,
+                        onOverwriteChange = vm::updateOverwriteExisting,
+                        onDeleteSourceChange = vm::updateDeleteSourceFile,
+                        onStart = {
+                            if (vm.startBatch() != null) onNavigate(Screen.History)
+                        },
+                    )
 
-                        Screen.History -> HistoryScreen(
-                            batches = batches,
-                            onBack = { screen = Screen.Unlock },
-                            onOpenBatch = { id ->
-                                openedBatchId = id
-                                screen = Screen.BatchDetail
-                            },
-                        )
+                    Screen.History -> HistoryScreen(
+                        batches = batches,
+                        onBack = { onNavigate(Screen.Unlock) },
+                        onOpenBatch = onOpenBatch,
+                    )
 
-                        Screen.BatchDetail -> BatchDetailScreen(
-                            batch = batches.firstOrNull { it.id == openedBatchId },
-                            onBack = { screen = Screen.History },
-                        )
+                    Screen.BatchDetail -> BatchDetailScreen(
+                        batch = batches.firstOrNull { it.id == openedBatchId },
+                        onBack = { onNavigate(Screen.History) },
+                    )
 
-                        Screen.Settings -> SettingsScreen(
-                            outputLabel = vm.outputPathLabel,
-                            rootStatus = vm.rootStatus,
-                            concurrency = vm.concurrency,
-                            kugouClient = vm.kugouClient,
-                            kugouKeyCount = vm.keyCount,
-                            kuwoKeyCount = vm.kuwoKeyCount,
-                            allowKeyDiskCache = vm.allowKeyDiskCache,
-                            redactLogs = vm.redactLogs,
-                            onPickOutputDir = { pickDirectory.launch(null) },
-                            onRefreshRoot = vm::refreshRootStatus,
-                            onConcurrencyChange = vm::updateConcurrency,
-                            onKugouClientChange = vm::updateKugouClient,
-                            onOpenKugouKeys = { screen = Screen.KeysKugou },
-                            onOpenKuwoKeys = { screen = Screen.KeysKuwo },
-                            onAllowKeyDiskCacheChange = vm::updateAllowKeyDiskCache,
-                            onRedactLogsChange = vm::updateRedactLogs,
-                            onExportLogs = { exportLogs.launch("um-android-logs.zip") },
-                            onOpenAbout = { screen = Screen.About },
-                        )
+                    Screen.Settings -> SettingsScreen(
+                        outputLabel = vm.outputPathLabel,
+                        rootStatus = vm.rootStatus,
+                        concurrency = vm.concurrency,
+                        kugouClient = vm.kugouClient,
+                        kugouKeyCount = vm.keyCount,
+                        kuwoKeyCount = vm.kuwoKeyCount,
+                        allowKeyDiskCache = vm.allowKeyDiskCache,
+                        redactLogs = vm.redactLogs,
+                        autoStripQualitySuffix = vm.autoStripQualitySuffix,
+                        onPickOutputDir = onPickOutput,
+                        onRefreshRoot = vm::refreshRootStatus,
+                        onConcurrencyChange = vm::updateConcurrency,
+                        onKugouClientChange = vm::updateKugouClient,
+                        onOpenKugouKeys = { onNavigate(Screen.KeysKugou) },
+                        onOpenKuwoKeys = { onNavigate(Screen.KeysKuwo) },
+                        onAllowKeyDiskCacheChange = vm::updateAllowKeyDiskCache,
+                        onRedactLogsChange = vm::updateRedactLogs,
+                        onAutoStripQualitySuffixChange = vm::updateAutoStripQualitySuffix,
+                        onExportLogs = onExportLogs,
+                        onOpenAbout = { onNavigate(Screen.About) },
+                    )
 
-                        Screen.KeysKugou -> KeysScreen(
-                            kind = KeyKind.KUGOU,
-                            status = vm.keyStatus,
-                            count = vm.keyCount,
-                            kugouClientLabel = clientLabel(vm.kugouClient),
-                            onImport = { importKugouKeys.launch(arrayOf("*/*")) },
-                            onRefresh = vm::refreshKeys,
-                            onBack = { screen = Screen.Settings },
-                        )
+                    Screen.KeysKugou -> KeysScreen(
+                        kind = KeyKind.KUGOU,
+                        status = vm.keyStatus,
+                        count = vm.keyCount,
+                        kugouClientLabel = clientLabel(vm.kugouClient),
+                        onImport = onImportKugouKeys,
+                        onRefresh = vm::refreshKeys,
+                        onBack = { onNavigate(Screen.Settings) },
+                    )
 
-                        Screen.KeysKuwo -> KeysScreen(
-                            kind = KeyKind.KUWO,
-                            status = vm.kuwoKeyStatus,
-                            count = vm.kuwoKeyCount,
-                            kugouClientLabel = null,
-                            onImport = { importKuwoKeys.launch(arrayOf("*/*")) },
-                            onRefresh = vm::refreshKuwoKeys,
-                            onBack = { screen = Screen.Settings },
-                        )
+                    Screen.KeysKuwo -> KeysScreen(
+                        kind = KeyKind.KUWO,
+                        status = vm.kuwoKeyStatus,
+                        count = vm.kuwoKeyCount,
+                        kugouClientLabel = null,
+                        onImport = onImportKuwoKeys,
+                        onRefresh = vm::refreshKuwoKeys,
+                        onBack = { onNavigate(Screen.Settings) },
+                    )
 
-                        Screen.About -> AboutScreen(onBack = { screen = Screen.Settings })
-                    }
+                    Screen.About -> AboutScreen(onBack = { onNavigate(Screen.Settings) })
                 }
             }
         }

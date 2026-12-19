@@ -53,6 +53,7 @@ fun SettingsScreen(
     kuwoKeyCount: Int,
     allowKeyDiskCache: Boolean,
     redactLogs: Boolean,
+    autoStripQualitySuffix: Boolean,
     onPickOutputDir: () -> Unit,
     onRefreshRoot: () -> Unit,
     onConcurrencyChange: (Int) -> Unit,
@@ -61,6 +62,7 @@ fun SettingsScreen(
     onOpenKuwoKeys: () -> Unit,
     onAllowKeyDiskCacheChange: (Boolean) -> Unit,
     onRedactLogsChange: (Boolean) -> Unit,
+    onAutoStripQualitySuffixChange: (Boolean) -> Unit,
     onExportLogs: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -180,6 +182,14 @@ fun SettingsScreen(
                 onCheckedChange = { checked ->
                     if (!checked) pendingRedactOff = true else onRedactLogsChange(true)
                 },
+            )
+            RowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.MusicNote,
+                title = "自动删除音质后缀",
+                subtitle = "默认关闭；去掉文件名末尾的 _SQ / _MQ / _HQ",
+                checked = autoStripQualitySuffix,
+                onCheckedChange = onAutoStripQualitySuffixChange,
             )
             RowDivider()
 
