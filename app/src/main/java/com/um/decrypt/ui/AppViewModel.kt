@@ -12,18 +12,27 @@ import androidx.lifecycle.AndroidViewModel
 import com.um.decrypt.UmApp
 import com.um.decrypt.core.ErrorCode
 import com.um.decrypt.core.LogExporter
+import com.um.decrypt.core.ONBOARDING_MODE_NON_ROOT
+import com.um.decrypt.core.ONBOARDING_MODE_ROOT
+import com.um.decrypt.core.OnboardingPolicy
 import com.um.decrypt.core.SafChild
 import com.um.decrypt.core.SafDirectoryScanner
 import com.um.decrypt.core.TaskLog
 import com.um.decrypt.core.UmException
+import com.um.decrypt.keys.RootDetection
+import com.um.decrypt.keys.RootFailureReason
 import com.um.decrypt.keys.SafKeySource
+import com.um.decrypt.keys.describe
 import com.um.decrypt.model.BatchMeta
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.EncryptedFormat
 import com.um.decrypt.model.newBatchId
 import com.um.decrypt.output.SafPath
 import com.um.decrypt.service.DecryptService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** 配置页里已挑选但尚未开始的文件。 */
@@ -33,6 +42,14 @@ data class StagedFile(
     val path: String,
     val fromDirectory: Boolean = false,
 )
+
+/** 引导页 root 授权检测状态。 */
+sealed interface RootCheckState {
+    data object Idle : RootCheckState
+    data object Checking : RootCheckState
+    data class Granted(val managerLabel: String, val detail: String) : RootCheckState
+    data class Denied(val message: String, val detail: String) : RootCheckState
+}
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -125,6 +142,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     var rootStatus: String by mutableStateOf("未检测")
         private set
+
+    // ---- 首次启动引导 ----
+
+    /** 仅全新安装且未完成引导时为 true；升级/覆盖安装不展示。 */
+    var showOnboarding: Boolean by mutableStateOf(
+        OnboardingPolicy.shouldShow(
+            onboardingDone = container.settings.onboardingDone,
+            upgraded = container.settings.isUpgradedInstall,
+            hasLegacySettings = container.settings.hasLegacySettings,
+        ),
+    )
+        private set
+
+    var onboardingMode: String by mutableStateOf(ONBOARDING_MODE_NON_ROOT)
+        private set
+
+    var rootCheckState: RootCheckState by mutableStateOf(RootCheckState.Idle)
+        private set
+
+    init {
+        // 升级/覆盖安装：静默固化完成标记，之后与新用户行为一致
+        if (!showOnboarding) {
+            container.settings.markOnboardingDone()
+        }
+    }
 
     // ---- 输出与选择 ----
 
@@ -457,11 +499,50 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshRootStatus() {
-        rootStatus = if (container.rootReader.probe()) {
-            "已授权（su -M 可用）"
-        } else {
-            "未授权或不可用"
+        container.scope.launch {
+            val status = when (val detection = runCatching { container.rootReader.detectRoot() }.getOrNull()) {
+                is RootDetection.Granted -> "已授权 · ${detection.manager.label}"
+                is RootDetection.Denied -> "不可用（${detection.reason.describe()}）"
+                null -> "检测失败"
+            }
+            withContext(Dispatchers.Main.immediate) { rootStatus = status }
         }
+    }
+
+    // ---- 首次启动引导 ----
+
+    fun selectOnboardingMode(mode: String) {
+        onboardingMode = if (mode == ONBOARDING_MODE_ROOT) ONBOARDING_MODE_ROOT else ONBOARDING_MODE_NON_ROOT
+    }
+
+    /** 在后台线程执行 root 授权检测（兼容 KernelSU / Magisk / SukiSU）。 */
+    fun checkRootAccess() {
+        if (rootCheckState == RootCheckState.Checking) return
+        rootCheckState = RootCheckState.Checking
+        container.scope.launch {
+            val detection = runCatching { container.rootReader.detectRoot() }
+                .getOrElse {
+                    RootDetection.Denied(
+                        RootFailureReason.UNREADABLE,
+                        it.message ?: it.javaClass.simpleName,
+                    )
+                }
+            val next = when (detection) {
+                is RootDetection.Granted -> RootCheckState.Granted(detection.manager.label, detection.detail)
+                is RootDetection.Denied -> RootCheckState.Denied(detection.reason.describe(), detection.detail)
+            }
+            withContext(Dispatchers.Main.immediate) { rootCheckState = next }
+        }
+    }
+
+    /** 完成引导：保存模式与检测结果，关闭引导界面并进入主界面。 */
+    fun finishOnboarding() {
+        container.settings.preferredRootMode = onboardingMode
+        (rootCheckState as? RootCheckState.Granted)?.let {
+            container.settings.detectedRootManager = it.managerLabel
+        }
+        container.settings.markOnboardingDone()
+        showOnboarding = false
     }
 
     fun exportLogs(target: Uri) {

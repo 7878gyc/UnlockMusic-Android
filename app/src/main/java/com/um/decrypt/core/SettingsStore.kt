@@ -5,8 +5,8 @@ import android.content.Context
 /** 设置项（PRD §5.9）。M1 只有输出目录与日志相关开关。 */
 class SettingsStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var outputTreeUri: String?
         get() = prefs.getString(KEY_OUTPUT_TREE, null)
@@ -47,6 +47,41 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_OUTPUT_IN_SOURCE_DIR, false)
         set(value) = prefs.edit().putBoolean(KEY_OUTPUT_IN_SOURCE_DIR, value).apply()
 
+    // ---- 首次启动引导 ----
+
+    /** 引导完成标记；null 表示从未写入过（新安装或旧版本升级）。 */
+    val onboardingDone: Boolean?
+        get() = if (prefs.contains(KEY_ONBOARDING_DONE)) {
+            prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+        } else {
+            null
+        }
+
+    /** 是否升级或覆盖安装：首次安装时间与最后更新时间不一致。 */
+    val isUpgradedInstall: Boolean
+        get() = runCatching {
+            val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+            info.firstInstallTime != info.lastUpdateTime
+        }.getOrDefault(false)
+
+    /** sharedPreferences 中是否已有旧版本写入的设置项。 */
+    val hasLegacySettings: Boolean
+        get() = prefs.all.keys.any { it != KEY_ONBOARDING_DONE }
+
+    fun markOnboardingDone() {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+    }
+
+    /** 引导中选择的使用模式：root / nonroot。 */
+    var preferredRootMode: String
+        get() = prefs.getString(KEY_ROOT_MODE, ONBOARDING_MODE_NON_ROOT) ?: ONBOARDING_MODE_NON_ROOT
+        set(value) = prefs.edit().putString(KEY_ROOT_MODE, value).apply()
+
+    /** 最近一次检测到的 root 管理器名称（仅展示用）。 */
+    var detectedRootManager: String?
+        get() = prefs.getString(KEY_ROOT_MANAGER, null)
+        set(value) = prefs.edit().putString(KEY_ROOT_MANAGER, value).apply()
+
     private companion object {
         const val PREFS_NAME = "um_settings"
         const val KEY_OUTPUT_TREE = "output_tree_uri"
@@ -58,5 +93,8 @@ class SettingsStore(context: Context) {
         const val KEY_STRIP_QUALITY = "auto_strip_quality_suffix"
         const val KEY_RECURSIVE_SCAN = "recursive_scan"
         const val KEY_OUTPUT_IN_SOURCE_DIR = "output_in_source_dir"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_ROOT_MODE = "preferred_root_mode"
+        const val KEY_ROOT_MANAGER = "detected_root_manager"
     }
 }

@@ -40,6 +40,7 @@ import com.um.decrypt.ui.BatchDetailScreen
 import com.um.decrypt.ui.HistoryScreen
 import com.um.decrypt.ui.KeyKind
 import com.um.decrypt.ui.KeysScreen
+import com.um.decrypt.ui.OnboardingScreen
 import com.um.decrypt.ui.PrepareScreen
 import com.um.decrypt.ui.SettingsScreen
 import com.um.decrypt.ui.SqliteKeysScreen
@@ -77,6 +78,20 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun AppRoot(vm: AppViewModel) {
+        if (vm.showOnboarding) {
+            UmBackground {
+                OnboardingScreen(
+                    mode = vm.onboardingMode,
+                    rootCheckState = vm.rootCheckState,
+                    onSelectMode = vm::selectOnboardingMode,
+                    onCheckRoot = vm::checkRootAccess,
+                    onFinish = vm::finishOnboarding,
+                    onExit = { finish() },
+                )
+            }
+            return
+        }
+
         var screen by remember { mutableStateOf(Screen.Unlock) }
         var openedBatchId by remember { mutableStateOf<String?>(null) }
         var previewTarget by remember { mutableStateOf<Screen?>(null) }

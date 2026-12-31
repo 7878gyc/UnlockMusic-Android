@@ -122,6 +122,47 @@ class RootKeyReader {
     fun probeDetailed(): RootFailureReason? =
         (runCommand("su -M -c", "id") as? RootReadOutcome.Err)?.reason
 
+    /**
+     * 引导页的 root 授权检测：只执行只读命令（id / command -v / 目录存在性检查）。
+     *
+     * 依次尝试 `su -M -c` 与 `su -c`，兼容 KernelSU、Magisk（面具）与 SukiSU；
+     * 只有 `-M` 不被支持时才回退普通 `su -c`，避免未授权时重复弹出授权窗口。
+     */
+    fun detectRoot(): RootDetection {
+        val script = buildString {
+            append("id")
+            append("; command -v magisk >/dev/null 2>&1 && echo magisk:$(magisk -v 2>/dev/null)")
+            append("; command -v ksud >/dev/null 2>&1 && echo ksud:$(ksud -V 2>/dev/null)")
+            append("; [ -e /data/adb/sukisu ] && echo dir:sukisu")
+            append("; [ -e /data/adb/ksu ] && echo dir:ksu")
+            append("; [ -e /data/adb/magisk ] && echo dir:magisk")
+            append("; true")
+        }
+        var worst: RootReadOutcome.Err? = null
+        for (suArgs in listOf("su -M -c", "su -c")) {
+            when (val outcome = runCommand(suArgs, script)) {
+                is RootReadOutcome.Ok -> {
+                    val text = outcome.result.bytes.toString(Charsets.UTF_8)
+                    if (!UID_ZERO.containsMatchIn(text)) {
+                        return RootDetection.Denied(RootFailureReason.DENIED, "su 返回的 uid 不是 0")
+                    }
+                    return RootDetection.Granted(RootManagerClassifier.classify(text), outcome.result.method)
+                }
+                is RootReadOutcome.Err -> {
+                    if (worst == null || worseReason(worst.reason, outcome.reason) == outcome.reason) {
+                        worst = outcome
+                    }
+                    val flagUnsupported = outcome.detail.contains("option", ignoreCase = true) ||
+                        outcome.detail.contains("usage", ignoreCase = true)
+                    if (outcome.reason == RootFailureReason.DENIED && !flagUnsupported) break
+                }
+            }
+        }
+        val failure = worst ?: RootReadOutcome.Err(RootFailureReason.DENIED, "未获得 root 授权")
+        TaskLog.add("WARN", failure.reason.code, "root 授权检测失败（${failure.detail}）")
+        return RootDetection.Denied(failure.reason, failure.detail)
+    }
+
     private fun runCommand(suArgs: String, shellCommand: String): RootReadOutcome {
         val process = try {
             val args = suArgs.split(" ") + listOf(shellCommand)
@@ -183,5 +224,6 @@ class RootKeyReader {
 
     private companion object {
         const val TIMEOUT_SECONDS = 15L
+        val UID_ZERO = Regex("""\buid=0\b""")
     }
 }
