@@ -197,7 +197,7 @@ interface Decryptor {
 - 输出目录由用户通过 SAF 选定，**全部平铺**（不保留目录结构）。
 - 可开启**在同目录输出**：启用后覆盖默认输出路径，每个任务写入其源文件所在目录。
   - 设置页控制全局默认（默认关闭）；配置页提供「仅本次生效」的覆盖开关，启动后恢复全局默认并随任务持久化。
-  - 通过 `DocumentsContract.getParentDocumentId` 或 ExternalStorageProvider 的 `volume:relative/path` 切分解析父目录；解析失败时回退默认输出目录并记 WARN，若同时未设置默认输出目录则报 `E4001`。
+  - 通过 `DocumentsContract.getDocumentId` 与 ExternalStorageProvider 的 `volume:relative/path` 切分解析父目录；解析失败时回退默认输出目录并记 WARN，若同时未设置默认输出目录则报 `E4001`。
   - 目标目录需 SAF 写权限；选择输入目录时会静默尝试持久化读写权限，写入失败按 `E4001` 等输出错误码反馈。
 - **默认保留原加密文件**，不删除、不移动、不改名。
 - 配置页提供两个显式选项（默认均关闭，开启需二次确认）：

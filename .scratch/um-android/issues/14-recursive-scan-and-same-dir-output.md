@@ -26,7 +26,7 @@ Status: resolved
 ### 同目录输出
 
 - `SafParentResolver`（纯逻辑）：解析 ExternalStorageProvider 的 `volume:relative/path` 父目录 ID 与卷名。
-- `OutputDirectoryResolver`：优先 `DocumentsContract.getParentDocumentId`，不支持时回退字符串切分；任何失败回退默认输出目录。
+- `OutputDirectoryResolver`：通过公开的 `DocumentsContract.getDocumentId` 与 `SafParentResolver` 切分父目录 ID；其他 provider 或解析失败时回退默认输出目录（`getParentDocumentId` 非公开 API，不能使用）。
 - `SafOutput`：方法参数由「输出树 URI」泛化为「目标目录 URI」，同时兼容树 URI 与目录文档 URI，查重与创建均作用于目标目录。
 - `DecryptEngine`：按 `task.outputInSourceDir` 逐任务解析父目录；解析失败且无默认输出目录时报 `E4001`，有默认目录时回退并记 WARN；写出异常继续走 `ErrorCode.fromOutputFailure`。
 - `startBatch()` 允许仅启用同目录输出而不设置默认输出目录。

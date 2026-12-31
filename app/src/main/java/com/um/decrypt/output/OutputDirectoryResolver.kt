@@ -6,8 +6,8 @@ import android.provider.DocumentsContract
 /**
  * 解析源文件所在目录的 SAF URI，用于「在同目录输出」。
  *
- * 优先用 `DocumentsContract.getParentDocumentId`；不支持时回退到 ExternalStorageProvider
- * 的 `volume:relative/path` 字符串切分。任何一步失败都返回 [fallbackTreeUri]，
+ * 通过公开的 `DocumentsContract.getDocumentId` 取得 `volume:relative/path`，
+ * 再切分出父目录 ID；非 ExternalStorageProvider 或解析失败时返回 [fallbackTreeUri]，
  * 由调用方记录日志并使用默认输出目录，避免任务直接失败。
  */
 class OutputDirectoryResolver {
@@ -15,9 +15,8 @@ class OutputDirectoryResolver {
     fun resolve(sourceUri: Uri, fallbackTreeUri: Uri): Uri {
         val authority = sourceUri.authority ?: return fallbackTreeUri
         val treeId = runCatching { DocumentsContract.getTreeDocumentId(sourceUri) }.getOrNull()
-        val parentId = runCatching { DocumentsContract.getParentDocumentId(sourceUri) }.getOrNull()
-            ?: runCatching { DocumentsContract.getDocumentId(sourceUri) }.getOrNull()
-                ?.let { SafParentResolver.parentDocumentIdOf(it) }
+        val parentId = runCatching { DocumentsContract.getDocumentId(sourceUri) }.getOrNull()
+            ?.let { SafParentResolver.parentDocumentIdOf(it) }
             ?: return fallbackTreeUri
         if (parentId.isBlank()) return fallbackTreeUri
 
