@@ -42,11 +42,14 @@ import com.um.decrypt.ui.components.GlassCard
 fun PrepareScreen(
     files: List<StagedFile>,
     skipped: Int,
+    skippedDirs: Int,
+    importNotice: String?,
     outputPath: String?,
     overwriteExisting: Boolean,
     deleteSourceFile: Boolean,
     onBack: () -> Unit,
     onPickFiles: () -> Unit,
+    onPickDirectory: () -> Unit,
     onPickOutput: () -> Unit,
     onRemoveFile: (String) -> Unit,
     onClearFiles: () -> Unit,
@@ -86,14 +89,23 @@ fun PrepareScreen(
                 )
             } else {
                 Text(
-                    "已跳过 $skipped 个不支持的文件",
+                    "已跳过 $skipped 个不支持的文件、$skippedDirs 个子目录（不递归）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (importNotice != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    importNotice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlatButton(onClick = onPickFiles, shape = RoundedCornerShape(50)) { Text("选择文件") }
+                FlatOutlinedButton(onClick = onPickDirectory, shape = RoundedCornerShape(50)) { Text("选择目录") }
                 if (files.isNotEmpty()) {
                     FlatOutlinedButton(onClick = onClearFiles, shape = RoundedCornerShape(50)) { Text("清空") }
                 }

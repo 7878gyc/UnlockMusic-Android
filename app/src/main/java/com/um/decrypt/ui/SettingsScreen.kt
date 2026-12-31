@@ -51,6 +51,7 @@ fun SettingsScreen(
     kugouClient: String,
     kugouKeyCount: Int,
     kuwoKeyCount: Int,
+    sqliteKeyCount: Int,
     allowKeyDiskCache: Boolean,
     redactLogs: Boolean,
     autoStripQualitySuffix: Boolean,
@@ -60,6 +61,7 @@ fun SettingsScreen(
     onKugouClientChange: (String) -> Unit,
     onOpenKugouKeys: () -> Unit,
     onOpenKuwoKeys: () -> Unit,
+    onOpenSqliteKeys: () -> Unit,
     onAllowKeyDiskCacheChange: (Boolean) -> Unit,
     onRedactLogsChange: (Boolean) -> Unit,
     onAutoStripQualitySuffixChange: (Boolean) -> Unit,
@@ -161,6 +163,13 @@ fun SettingsScreen(
                 title = "酷我密钥管理",
                 value = "$kuwoKeyCount 条",
                 onClick = onOpenKuwoKeys,
+            )
+            RowDivider()
+            SettingRow(
+                icon = Icons.Rounded.UploadFile,
+                title = "SQLite 密钥库（M4 预留）",
+                value = "$sqliteKeyCount 条",
+                onClick = onOpenSqliteKeys,
             )
             RowDivider()
 

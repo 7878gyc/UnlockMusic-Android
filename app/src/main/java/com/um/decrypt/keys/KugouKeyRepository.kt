@@ -46,11 +46,6 @@ class KugouKeyRepository(
         }
 
         val fresh = readFromRoot()
-            ?: throw UmException(
-                ErrorCode.KEY_PATH_MISSING,
-                missingMessage(),
-            )
-
         applyMerged(fresh.first, fresh.second)
         return cached ?: emptyMap()
     }
@@ -62,7 +57,6 @@ class KugouKeyRepository(
      */
     fun refresh(): KeyMergeResult {
         val fresh = readFromRoot()
-            ?: throw UmException(ErrorCode.KEY_PATH_MISSING, missingMessage())
         return applyMerged(fresh.first, fresh.second)
     }
 
@@ -103,25 +97,52 @@ class KugouKeyRepository(
         return result
     }
 
-    private fun readFromRoot(): Pair<Map<String, String>, String>? {
+    private fun readFromRoot(): Pair<Map<String, String>, String> {
+        // PRD §5.6：每次任务前用 su -M -c id 探测，不缓存已 root 状态。
+        val probeFailure = rootReader.probeDetailed()
+        if (probeFailure != null) {
+            throw UmException(
+                ErrorCode.ROOT_DENIED,
+                "未获得 root 授权（su -M 不可用，${probeFailure.name}）；请授权 KernelSU 或手动导入 MMKV",
+            )
+        }
+
         val locked = KugouClient.fromSetting(settings.kugouClient)
         val candidates = locked?.let { listOf(it) } ?: KugouClient.AUTO_ORDER
+        var worst: RootFailureReason? = null
+        var detail = ""
 
         for (variant in candidates) {
-            val result = rootReader.read(variant) ?: continue
-            val map = parseOrNull(result.bytes) ?: continue
-            if (map.isEmpty()) continue
-            return map to "root 读取 · ${variant.name}"
+            when (val outcome = rootReader.read(variant)) {
+                is RootReadOutcome.Ok -> {
+                    val map = parseOrNull(outcome.result.bytes)
+                    if (!map.isNullOrEmpty()) {
+                        return map to "root 读取 · ${variant.name}（${outcome.result.method}）"
+                    }
+                    worst = worseReason(worst, RootFailureReason.UNREADABLE)
+                    detail = "${variant.name} 密钥解析失败或为空"
+                }
+                is RootReadOutcome.Err -> {
+                    worst = worseReason(worst, outcome.reason)
+                    detail = outcome.detail
+                }
+            }
         }
-        return null
+        throw when (worst) {
+            RootFailureReason.UNREADABLE, RootFailureReason.TIMEOUT ->
+                UmException(ErrorCode.KEY_UNREADABLE, "密钥文件不可读（SELinux/权限或超时）：$detail")
+            else -> UmException(ErrorCode.KEY_PATH_MISSING, missingMessage(detail))
+        }
     }
 
-    private fun missingMessage(): String {
+    private fun missingMessage(detail: String): String {
         val locked = KugouClient.fromSetting(settings.kugouClient)
         return if (locked != null) {
-            "未读到 ${locked.name} 的密钥文件；请确认该版本已安装并下载过歌曲"
+            val other = KugouClient.entries.first { it != locked }
+            "未读到 ${locked.name} 的密钥文件（${locked.mmkvPath}）；" +
+                "若安装的是${other.name}，请在设置中切换（${other.mmkvPath}）；$detail"
         } else {
-            "未读到任何酷狗密钥；请确认已授权 root 并安装酷狗（标准版或概念版）"
+            "未读到任何酷狗密钥；请确认已授权 root 并安装酷狗（标准版或概念版），或手动导入 MMKV；$detail"
         }
     }
 

@@ -39,6 +39,9 @@ class DecryptEngine(
             try {
                 val head = readHead(inputUri, SNIFF_BYTES)
                     ?: throw UmException(ErrorCode.READ_FAILED)
+                if (head.size < MIN_HEADER_BYTES) {
+                    throw UmException(ErrorCode.CORRUPT_HEADER, "文件头为空或过短：${task.displayName}")
+                }
                 val decryptor = registry.find(head)
                     ?: throw UmException(
                         ErrorCode.UNSUPPORTED_FORMAT,
@@ -59,22 +62,26 @@ class DecryptEngine(
                     stripQualitySuffix = settings.autoStripQualitySuffix,
                 )
                 // 并发解密时，命名与写入必须串行，否则两个任务可能解析出同一个输出名
-                val (finalName, outputUri) = outputLock.withLock {
-                    val existing = output.existingNames(treeUri)
-                    val name = if (task.overwrite) {
-                        "$baseName.$extension"
-                    } else {
-                        OutputNaming.resolve(baseName, extension) { it in existing }
+                val (finalName, outputUri) = try {
+                    outputLock.withLock {
+                        val existing = output.existingNames(treeUri)
+                        val name = if (task.overwrite) {
+                            "$baseName.$extension"
+                        } else {
+                            OutputNaming.resolve(baseName, extension) { it in existing }
+                        }
+                        val uri = output.write(treeUri, name, mimeOf(extension), temp, task.overwrite)
+                        name to uri
                     }
-                    val uri = output.write(treeUri, name, mimeOf(extension), temp, task.overwrite)
-                    name to uri
+                } catch (e: Exception) {
+                    throw ErrorCode.fromOutputFailure(e)
                 }
 
                 if (task.deleteSource) {
                     val deleted = SourceDeleter.delete(context, task.uri)
                     TaskLog.add(
                         if (deleted) "INFO" else "WARN",
-                        if (deleted) "-" else "E4001",
+                        if (deleted) "-" else ErrorCode.OUTPUT_NOT_WRITABLE.code,
                         if (deleted) "已删除源文件：${task.displayName}" else "源文件删除失败：${task.displayName}",
                     )
                 }
@@ -123,7 +130,7 @@ class DecryptEngine(
                 if (n < 0) break
                 read += n
             }
-            if (read < 8) null else buffer.copyOf(read)
+            if (read == 0) null else buffer.copyOf(read)
         }
 
     private fun readHeadFromFile(file: File, count: Int): ByteArray =
@@ -151,5 +158,6 @@ class DecryptEngine(
     private companion object {
         // 必须 >= 0x4C：KGG 判定要读 0x44 的 idLength，64 字节不够会误判成"不支持"。
         const val SNIFF_BYTES = 1024
+        const val MIN_HEADER_BYTES = 8
     }
 }

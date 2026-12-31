@@ -39,21 +39,12 @@ class KuwoKeyRepository(
         }
 
         val fresh = readFromRoot()
-            ?: throw UmException(
-                ErrorCode.KEY_PATH_MISSING,
-                "未读到酷我密钥文件；请确认已安装酷我并下载过至臻音质",
-            )
-
         applyMerged(fresh.first, fresh.second)
         return cached ?: emptyMap()
     }
 
     fun refresh(): KeyMergeResult {
         val fresh = readFromRoot()
-            ?: throw UmException(
-                ErrorCode.KEY_PATH_MISSING,
-                "未读到酷我密钥文件；请确认已安装酷我并下载过至臻音质",
-            )
         return applyMerged(fresh.first, fresh.second)
     }
 
@@ -93,12 +84,33 @@ class KuwoKeyRepository(
         return result
     }
 
-    private fun readFromRoot(): Pair<Map<String, String>, String>? {
-        val result = rootReader.readFile(MMKV_PATH, MIRROR_MMKV_PATH, "酷我") ?: return null
-        val map = runCatching { MmkvParser(result.bytes).readStringPairs().toMap() }
-            .getOrElse { throw UmException(ErrorCode.KEY_PARSE_FAILED, "酷我 MMKV 解析失败", it) }
-        if (map.isEmpty()) return null
-        return map to "root 读取 · ${result.method}"
+    private fun readFromRoot(): Pair<Map<String, String>, String> {
+        val probeFailure = rootReader.probeDetailed()
+        if (probeFailure != null) {
+            throw UmException(
+                ErrorCode.ROOT_DENIED,
+                "未获得 root 授权（su -M 不可用，${probeFailure.name}）；请授权 KernelSU 或手动导入 MMKV",
+            )
+        }
+
+        return when (val outcome = rootReader.readDetailed(MMKV_PATH, MIRROR_MMKV_PATH, "酷我")) {
+            is RootReadOutcome.Ok -> {
+                val map = runCatching { MmkvParser(outcome.result.bytes).readStringPairs().toMap() }
+                    .getOrElse { throw UmException(ErrorCode.KEY_PARSE_FAILED, "酷我 MMKV 解析失败", it) }
+                if (map.isEmpty()) {
+                    throw UmException(ErrorCode.KEY_UNREADABLE, "酷我密钥文件为空或不可读")
+                }
+                map to "root 读取 · ${outcome.result.method}"
+            }
+            is RootReadOutcome.Err -> throw when (outcome.reason) {
+                RootFailureReason.UNREADABLE, RootFailureReason.TIMEOUT ->
+                    UmException(ErrorCode.KEY_UNREADABLE, "酷我密钥文件不可读（SELinux/权限或超时）：${outcome.detail}")
+                else -> UmException(
+                    ErrorCode.KEY_PATH_MISSING,
+                    "未读到酷我密钥文件（$MMKV_PATH）；请确认已安装酷我并下载过至臻音质，或手动导入 MMKV；${outcome.detail}",
+                )
+            }
+        }
     }
 
     companion object {

@@ -2,6 +2,7 @@ package com.um.decrypt
 
 import android.app.Application
 import android.content.Context
+import java.io.File
 import com.um.decrypt.core.DecryptEngine
 import com.um.decrypt.core.SettingsStore
 import com.um.decrypt.core.TaskQueue
@@ -9,9 +10,12 @@ import com.um.decrypt.core.TaskStore
 import com.um.decrypt.decrypt.DecryptorRegistry
 import com.um.decrypt.decrypt.KugouKggDecryptor
 import com.um.decrypt.decrypt.KuwoDecryptor
+import com.um.decrypt.keys.AndroidSqliteDbReader
 import com.um.decrypt.keys.KeyVault
 import com.um.decrypt.keys.KugouKeyRepository
 import com.um.decrypt.keys.RootKeyReader
+import com.um.decrypt.keys.SqliteKeyImporter
+import com.um.decrypt.keys.SqliteKeyStore
 import com.um.decrypt.keys.KuwoKeyRepository
 import com.um.decrypt.output.SafOutput
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +46,19 @@ class AppContainer(context: Context) {
         settings = settings,
         rootReader = rootReader,
         vault = kuwoVault,
+    )
+
+    val sqliteKeys: SqliteKeyStore = SqliteKeyStore(
+        allowKeyDiskCache = { settings.allowKeyDiskCache },
+        importer = SqliteKeyImporter(
+            tempRoot = File(context.cacheDir, "keys"),
+            reader = AndroidSqliteDbReader,
+        ),
+        vault = KeyVault(
+            context = context,
+            fileName = "sqlite_keys.bin",
+            alias = "um_sqlite_keys",
+        ),
     )
 
     val registry: DecryptorRegistry = DecryptorRegistry(

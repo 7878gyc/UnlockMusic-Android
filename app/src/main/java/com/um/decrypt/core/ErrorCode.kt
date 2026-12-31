@@ -50,8 +50,31 @@ enum class ErrorCode(val code: String, val message: String) {
             is java.io.IOException -> DECRYPT_IO_ERROR
             else -> UNKNOWN
         }
+
+        /** 输出阶段异常映射为 E4001 / E4002 / E4003 / E5001 / E5002。 */
+        fun fromOutputFailure(t: Throwable): UmException {
+            if (t is UmException) return t
+            if (t is OutOfMemoryError) return UmException(OUT_OF_MEMORY, "写出时内存不足", t)
+            if (t is InterruptedException) return UmException(TASK_INTERRUPTED, "写出被系统中断", t)
+            val message = t.message.orEmpty()
+            return when {
+                NO_SPACE_PATTERN.containsMatchIn(message) -> UmException(NO_SPACE, "输出设备空间不足", t)
+                NAME_CONFLICT_PATTERN.containsMatchIn(message) ->
+                    UmException(NAME_CONFLICT, "输出文件名冲突且未能自动解决", t)
+                t is SecurityException ->
+                    UmException(OUTPUT_NOT_WRITABLE, "输出目录不可写或 SAF 授权已失效", t)
+                else -> UmException(OUTPUT_NOT_WRITABLE, "输出目录不可写", t)
+            }
+        }
     }
 }
+
+private val NO_SPACE_PATTERN = Regex(
+    "(?i)(no space left|ENOSPC|insufficient (storage|space)|磁盘空间不足|空间不足)",
+)
+private val NAME_CONFLICT_PATTERN = Regex(
+    "(?i)(already exists|name conflict|duplicate|文件名冲突|存在同名)",
+)
 
 /** 带错误码的领域异常。 */
 class UmException(

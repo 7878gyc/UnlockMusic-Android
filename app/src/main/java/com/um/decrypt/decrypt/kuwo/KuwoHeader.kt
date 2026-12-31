@@ -47,7 +47,7 @@ object KuwoHeader {
 
     fun parse(head: ByteArray): Parsed {
         if (head.size < HEADER_SIZE) throw UmException(ErrorCode.CORRUPT_HEADER, "KWM 头长度不足")
-        if (!looksLikeKuwo(head)) throw UmException(ErrorCode.CORRUPT_HEADER, "KWM magic 不匹配")
+        if (!looksLikeKuwo(head)) throw UmException(ErrorCode.HEADER_CHECK_FAILED, "KWM magic 不匹配")
 
         val version = head.readUInt32LE(0x10).toInt()
         if (version != 1 && version != 2) {

@@ -54,7 +54,7 @@ object KggHeader {
     fun parse(prefix: ByteArray): Parsed {
         if (prefix.size < ID_OFFSET) throw UmException(ErrorCode.CORRUPT_HEADER, "KGG 头长度不足")
         if (!MAGIC.contentEquals(prefix.copyOfRange(0, MAGIC.size))) {
-            throw UmException(ErrorCode.CORRUPT_HEADER, "KGG magic 不匹配")
+            throw UmException(ErrorCode.HEADER_CHECK_FAILED, "KGG magic 不匹配")
         }
 
         val headerLength = prefix.readUInt32LE(0x10)

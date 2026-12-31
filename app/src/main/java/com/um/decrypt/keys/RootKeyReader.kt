@@ -3,6 +3,75 @@ package com.um.decrypt.keys
 import com.um.decrypt.core.TaskLog
 import java.util.concurrent.TimeUnit
 
+/** root 读取失败的分类，用于稳定映射 E2001 / E2002 / E2003。 */
+enum class RootFailureReason {
+    /** 未获得 root 授权或 su 不可用 → E2001。 */
+    DENIED,
+
+    /** 密钥路径不存在 → E2002。 */
+    PATH_MISSING,
+
+    /** 路径存在但不可读（SELinux/权限/空内容）→ E2003。 */
+    UNREADABLE,
+
+    /** 读取超时 → E2003。 */
+    TIMEOUT,
+}
+
+data class RootReadResult(val bytes: ByteArray, val method: String)
+
+sealed interface RootReadOutcome {
+    data class Ok(val result: RootReadResult) : RootReadOutcome
+    data class Err(val reason: RootFailureReason, val detail: String) : RootReadOutcome
+}
+
+/** 三级回退中取更严重的失败原因：DENIED > UNREADABLE > TIMEOUT > PATH_MISSING。 */
+internal fun worseReason(current: RootFailureReason?, candidate: RootFailureReason): RootFailureReason {
+    if (current == null) return candidate
+    val rank = { r: RootFailureReason ->
+        when (r) {
+            RootFailureReason.DENIED -> 3
+            RootFailureReason.UNREADABLE -> 2
+            RootFailureReason.TIMEOUT -> 1
+            RootFailureReason.PATH_MISSING -> 0
+        }
+    }
+    return if (rank(candidate) > rank(current)) candidate else current
+}
+
+/** 把 shell 输出分类为稳定的 root 失败原因（纯逻辑，可直接单测）。 */
+object RootFailureClassifier {
+
+    fun classify(exitCode: Int, stdout: String, stderr: String, timedOut: Boolean): RootFailureReason {
+        if (timedOut) return RootFailureReason.TIMEOUT
+        val text = "$stderr\n$stdout".lowercase()
+        val catError = text.contains("cat:")
+
+        // su 自身失败（未授权、su 不存在、nsenter 不存在）优先判定为 E2001。
+        if (text.contains("su:") ||
+            text.contains("not authorized") ||
+            (text.contains("permission denied") && !catError)
+        ) {
+            return RootFailureReason.DENIED
+        }
+        if (text.contains("no such file or directory") ||
+            text.contains("cannot stat") ||
+            text.contains("does not exist")
+        ) {
+            return RootFailureReason.PATH_MISSING
+        }
+        if ((catError && text.contains("permission denied")) ||
+            text.contains("operation not permitted") ||
+            text.contains("avc:") ||
+            text.contains("access denied")
+        ) {
+            return RootFailureReason.UNREADABLE
+        }
+        if (exitCode == 0 && stdout.isEmpty()) return RootFailureReason.UNREADABLE
+        return if (exitCode == 0) RootFailureReason.UNREADABLE else RootFailureReason.DENIED
+    }
+}
+
 /**
  * 通过 root 读取其他应用私有目录中的文件。
  *
@@ -13,69 +82,104 @@ import java.util.concurrent.TimeUnit
  * 因此按 PRD §5.6 的三级回退依次尝试：
  * 1. `su -M -c 'cat …'`（KernelSU 的 mount-master）
  * 2. `su -c 'nsenter --mount=/proc/1/ns/mnt cat …'`
- * 3. 直接读 `/data_mirror/data_ce/null/0/…`
+ * 3. `su -M -c 'cat /data_mirror/data_ce/null/0/…'`
  */
 class RootKeyReader {
 
-    data class Result(val bytes: ByteArray, val method: String)
-
-    /** 读取任意绝对路径；返回 null 表示三条路径都失败。 */
-    fun readFile(path: String, mirrorPath: String, label: String): Result? {
+    /** 带失败原因的读取：让上层区分 E2001 / E2002 / E2003。 */
+    fun readDetailed(path: String, mirrorPath: String, label: String): RootReadOutcome {
         val attempts = listOf(
             "su -M -c" to "cat $path",
             "su -c" to "nsenter --mount=/proc/1/ns/mnt cat $path",
             "su -M -c" to "cat $mirrorPath",
         )
+        var worst: RootReadOutcome.Err? = null
         for ((suArgs, shellCommand) in attempts) {
-            val bytes = runCommand(suArgs, shellCommand) ?: continue
-            if (bytes.isNotEmpty()) {
-                TaskLog.add("INFO", "-", "root 读取成功：$label（$suArgs）")
-                return Result(bytes, suArgs)
+            when (val outcome = runCommand(suArgs, shellCommand)) {
+                is RootReadOutcome.Ok -> {
+                    TaskLog.add("INFO", "-", "root 读取成功：$label（${outcome.result.method}）")
+                    return outcome
+                }
+                is RootReadOutcome.Err -> {
+                    if (worst == null || worseReason(worst.reason, outcome.reason) == outcome.reason) {
+                        worst = outcome
+                    }
+                }
             }
         }
-        TaskLog.add("WARN", "E2003", "root 读取失败：$label")
-        return null
+        val failure = worst ?: RootReadOutcome.Err(RootFailureReason.DENIED, "无可用读取路径")
+        TaskLog.add("WARN", failure.reason.code, "root 读取失败：$label（${failure.detail}）")
+        return failure
     }
 
-    fun read(variant: KugouClient): Result? =
-        readFile(variant.mmkvPath, variant.mirrorMmkvPath, variant.name)
+    fun read(variant: KugouClient): RootReadOutcome =
+        readDetailed(variant.mmkvPath, variant.mirrorMmkvPath, variant.name)
 
     /** 只读探测：`su -M -c id` 是否成功。 */
-    fun probe(): Boolean {
-        val bytes = runCommand("su -M -c", "id")
-        return bytes != null && bytes.isNotEmpty()
-    }
+    fun probe(): Boolean = probeDetailed() == null
 
-    private fun runCommand(suArgs: String, shellCommand: String): ByteArray? {
-        return try {
+    /** 探测失败时返回具体原因，成功返回 null。 */
+    fun probeDetailed(): RootFailureReason? =
+        (runCommand("su -M -c", "id") as? RootReadOutcome.Err)?.reason
+
+    private fun runCommand(suArgs: String, shellCommand: String): RootReadOutcome {
+        val process = try {
             val args = suArgs.split(" ") + listOf(shellCommand)
-            val process = ProcessBuilder(args).start()
-
-            // stderr 单独抽干，避免管道写满导致子进程阻塞
-            Thread {
-                runCatching { process.errorStream.use { it.readBytes() } }
-            }.apply {
-                isDaemon = true
-                start()
-            }
-
-            val watchdog = Thread {
-                if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                    process.destroyForcibly()
-                }
-            }.apply {
-                isDaemon = true
-                start()
-            }
-
-            val bytes = process.inputStream.use { it.readBytes() }
-            watchdog.join(1_000)
-            if (process.exitValue() != 0) null else bytes
+            ProcessBuilder(args).start()
         } catch (e: Exception) {
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            null
+            val reason = if (e.message?.contains("Permission denied", true) == true) {
+                RootFailureReason.DENIED
+            } else {
+                RootFailureReason.UNREADABLE
+            }
+            return RootReadOutcome.Err(reason, "启动 su 失败：${e.message ?: e.javaClass.simpleName}")
+        }
+
+        // stderr / stdout 分别抽干，避免管道写满导致子进程阻塞
+        var stdout = ByteArray(0)
+        var stderr = ""
+        val stdoutThread = Thread {
+            stdout = runCatching { process.inputStream.use { it.readBytes() } }.getOrDefault(ByteArray(0))
+        }.apply { isDaemon = true }
+        val stderrThread = Thread {
+            stderr = runCatching {
+                process.errorStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            }.getOrDefault("")
+        }.apply { isDaemon = true }
+        stdoutThread.start()
+        stderrThread.start()
+
+        val finished = try {
+            process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            process.destroyForcibly()
+            return RootReadOutcome.Err(RootFailureReason.TIMEOUT, "等待 su 进程中断")
+        }
+        if (!finished) {
+            process.destroyForcibly()
+            process.waitFor(2, TimeUnit.SECONDS)
+            stdoutThread.join(500)
+            stderrThread.join(500)
+            return RootReadOutcome.Err(RootFailureReason.TIMEOUT, "root 读取超时（${TIMEOUT_SECONDS}s）")
+        }
+        stdoutThread.join(1_000)
+        stderrThread.join(1_000)
+        val exitCode = process.exitValue()
+        val reason = RootFailureClassifier.classify(exitCode, stdout.toString(Charsets.UTF_8), stderr, false)
+        return if (exitCode == 0 && stdout.isNotEmpty()) {
+            RootReadOutcome.Ok(RootReadResult(stdout, suArgs))
+        } else {
+            RootReadOutcome.Err(reason, stderr.trim().ifEmpty { "exit=$exitCode" })
         }
     }
+
+    private val RootFailureReason.code: String
+        get() = when (this) {
+            RootFailureReason.DENIED -> "E2001"
+            RootFailureReason.PATH_MISSING -> "E2002"
+            RootFailureReason.UNREADABLE, RootFailureReason.TIMEOUT -> "E2003"
+        }
 
     private companion object {
         const val TIMEOUT_SECONDS = 15L

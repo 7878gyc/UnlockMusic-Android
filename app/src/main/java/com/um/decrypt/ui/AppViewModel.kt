@@ -3,16 +3,18 @@ package com.um.decrypt.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import com.um.decrypt.UmApp
+import com.um.decrypt.core.ErrorCode
 import com.um.decrypt.core.LogExporter
 import com.um.decrypt.core.TaskLog
 import com.um.decrypt.core.UmException
+import com.um.decrypt.keys.SafKeySource
 import com.um.decrypt.model.BatchMeta
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.EncryptedFormat
@@ -51,6 +53,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var stagedSkipped: Int by mutableStateOf(0)
         private set
 
+    var stagedSkippedDirs: Int by mutableStateOf(0)
+        private set
+
+    /** 导入阶段的提示（如 E1004 所选目录内无可处理文件）。 */
+    var importNotice: String? by mutableStateOf(null)
+        private set
+
     var overwriteExisting: Boolean by mutableStateOf(false)
         private set
 
@@ -84,6 +93,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var kuwoKeyStatus: String by mutableStateOf("尚未读取酷我密钥")
         private set
 
+    var sqliteKeyCount: Int by mutableStateOf(container.sqliteKeys.cachedCount())
+        private set
+
+    var sqliteKeyStatus: String by mutableStateOf("尚未导入 SQLite 密钥库")
+        private set
+
     var rootStatus: String by mutableStateOf("未检测")
         private set
 
@@ -103,10 +118,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val added = ArrayList<StagedFile>(uris.size)
 
         for (uri in uris) {
-            runCatching {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val name = displayName(uri.toString()) ?: continue
+            persistReadPermission(uri)
+            val name = SafKeySource(app, uri).displayName()
             if (EncryptedFormat.fromFileName(name) == null) {
                 skipped++
                 continue
@@ -122,6 +135,77 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         stagedSkipped = skipped
         stagedFiles = stagedFiles + added
+        importNotice = if (stagedFiles.isEmpty()) {
+            TaskLog.add("WARN", ErrorCode.NO_FILES_IN_DIR.code, "所选文件中无可处理格式（跳过 $skipped 个）")
+            "${ErrorCode.NO_FILES_IN_DIR.code} ${ErrorCode.NO_FILES_IN_DIR.message}"
+        } else {
+            null
+        }
+    }
+
+    /** 从 SAF 目录导入第一层文件；子目录只计数不递归（PRD §5.1）。 */
+    fun stageDirectory(treeUri: Uri) {
+        val app = getApplication<Application>()
+        val resolver = app.contentResolver
+        persistReadPermission(treeUri)
+
+        val treeId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeId)
+        val existing = stagedFiles.map { it.uri }.toMutableSet()
+        val added = ArrayList<StagedFile>()
+        var skippedFiles = 0
+        var skippedDirs = 0
+
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext()) {
+                if (idIndex < 0 || nameIndex < 0) continue
+                val mime = if (mimeIndex >= 0) cursor.getString(mimeIndex) else null
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    skippedDirs++
+                    continue
+                }
+                val name = cursor.getString(nameIndex) ?: continue
+                if (EncryptedFormat.fromFileName(name) == null) {
+                    skippedFiles++
+                    continue
+                }
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idIndex))
+                if (!existing.add(docUri.toString())) continue
+                added.add(
+                    StagedFile(
+                        uri = docUri.toString(),
+                        displayName = name,
+                        path = SafPath.display(app, docUri.toString()),
+                    ),
+                )
+            }
+        }
+        stagedSkipped += skippedFiles
+        stagedSkippedDirs += skippedDirs
+        stagedFiles = stagedFiles + added
+        importNotice = if (stagedFiles.isEmpty()) {
+            TaskLog.add(
+                "WARN",
+                ErrorCode.NO_FILES_IN_DIR.code,
+                "所选目录内无可处理文件（跳过 $skippedDirs 个子目录、$skippedFiles 个不支持文件）",
+            )
+            "${ErrorCode.NO_FILES_IN_DIR.code} ${ErrorCode.NO_FILES_IN_DIR.message}"
+        } else {
+            null
+        }
     }
 
     fun removeStaged(uri: String) {
@@ -131,6 +215,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun clearStaged() {
         stagedFiles = emptyList()
         stagedSkipped = 0
+        stagedSkippedDirs = 0
+        importNotice = null
+    }
+
+    private fun persistReadPermission(uri: Uri) {
+        runCatching {
+            getApplication<Application>().contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }.onFailure {
+            TaskLog.add(
+                "WARN",
+                ErrorCode.SAF_PERMISSION_LOST.code,
+                "SAF 读权限持久化失败：${SafPath.display(getApplication(), uri.toString())}",
+            )
+        }
     }
 
     fun updateOverwriteExisting(value: Boolean) {
@@ -177,6 +278,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         stagedFiles = emptyList()
         stagedSkipped = 0
+        stagedSkippedDirs = 0
+        importNotice = null
         return batchId
     }
 
@@ -206,6 +309,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun updateAllowKeyDiskCache(value: Boolean) {
         container.settings.allowKeyDiskCache = value
         allowKeyDiskCache = value
+        if (!value) {
+            // 关闭落盘时立即清除已加密文件（工单 11 验收 #6）
+            container.kugouKeys.clearCache()
+            container.kuwoKeys.clearCache()
+            container.sqliteKeys.clearCache()
+            keyCount = 0
+            kuwoKeyCount = 0
+            sqliteKeyCount = 0
+        }
     }
 
     fun updateKugouClient(value: String) {
@@ -219,7 +331,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun importKeys(uri: Uri) {
         importMmkv(uri) { bytes, name ->
             val count = container.kugouKeys.importMmkv(bytes, name)
-            keyCount = count
+            keyCount = container.kugouKeys.cachedCount()
             keyStatus = "已导入：$count 条（已与现有密钥合并）"
         }.onFailure { keyStatus = describe(it) }
     }
@@ -227,9 +339,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun importKuwoKeys(uri: Uri) {
         importMmkv(uri) { bytes, name ->
             val count = container.kuwoKeys.importMmkv(bytes, name)
-            kuwoKeyCount = count
+            kuwoKeyCount = container.kuwoKeys.cachedCount()
             kuwoKeyStatus = "已导入：$count 条（已与现有密钥合并）"
         }.onFailure { kuwoKeyStatus = describe(it) }
+    }
+
+    fun importSqliteKeys(uri: Uri) {
+        val context = getApplication<Application>()
+        runCatching {
+            val count = container.sqliteKeys.import(SafKeySource(context, uri))
+            sqliteKeyCount = container.sqliteKeys.cachedCount()
+            sqliteKeyStatus = "已导入：$count 条（含 -wal/-shm 一并复制，临时副本已清理）"
+        }.onFailure { sqliteKeyStatus = describe(it) }
     }
 
     fun refreshKeys() {
@@ -270,33 +391,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun importMmkv(uri: Uri, block: (ByteArray, String) -> Unit): Result<Unit> {
-        val context = getApplication<Application>()
+        val source = SafKeySource(getApplication(), uri)
         return runCatching {
-            val name = displayName(uri.toString()) ?: "mmkv"
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw UmException(com.um.decrypt.core.ErrorCode.READ_FAILED, "无法打开所选文件")
+            val bytes = source.open("")?.use { it.readBytes() }
+                ?: throw UmException(ErrorCode.READ_FAILED, "无法打开所选文件")
             if (bytes.size > MAX_KEY_FILE) {
-                throw UmException(com.um.decrypt.core.ErrorCode.KEY_PARSE_FAILED, "密钥文件过大")
+                throw UmException(ErrorCode.KEY_PARSE_FAILED, "密钥文件超过 32 MB 上限")
             }
-            block(bytes, name)
+            block(bytes, source.displayName())
         }
     }
 
     private fun describe(t: Throwable): String = when (t) {
         is UmException -> "${t.errorCode.code} ${t.message}"
         else -> t.message ?: "未知错误"
-    }
-
-    private fun displayName(uriString: String): String? {
-        val uri = Uri.parse(uriString)
-        val resolver = getApplication<Application>().contentResolver
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) return cursor.getString(index)
-            }
-        }
-        return uri.lastPathSegment
     }
 
     private companion object {

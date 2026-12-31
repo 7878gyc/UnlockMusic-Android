@@ -39,7 +39,7 @@ class KgmDecryptor(private val vpr: Boolean) : Decryptor {
     override fun decrypt(source: InputStream, sink: OutputStream, onBytes: (Long) -> Unit): Long {
         val header = source.readFully(HEADER_SIZE)
         val magic = if (vpr) VPR_MAGIC else KGM_MAGIC
-        if (!magic.contentEquals(header.copyOfRange(0, 16))) throw UmException(ErrorCode.CORRUPT_HEADER)
+        if (!magic.contentEquals(header.copyOfRange(0, 16))) throw UmException(ErrorCode.HEADER_CHECK_FAILED)
 
         val headerLen = header.readUInt32LE(0x10)
         if (headerLen < HEADER_SIZE.toLong()) throw UmException(ErrorCode.CORRUPT_HEADER)

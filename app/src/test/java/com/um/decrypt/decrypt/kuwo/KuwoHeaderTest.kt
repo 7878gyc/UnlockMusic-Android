@@ -48,7 +48,7 @@ class KuwoHeaderTest {
             KuwoHeader.parse(header)
             fail("expected UmException")
         } catch (e: UmException) {
-            assertEquals(ErrorCode.CORRUPT_HEADER, e.errorCode)
+            assertEquals(ErrorCode.HEADER_CHECK_FAILED, e.errorCode)
         }
     }
 

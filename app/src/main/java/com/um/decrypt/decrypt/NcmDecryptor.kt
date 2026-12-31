@@ -37,7 +37,7 @@ class NcmDecryptor : Decryptor {
 
     override fun decrypt(source: InputStream, sink: OutputStream, onBytes: (Long) -> Unit): Long {
         val magic = source.readFully(MAGIC.size)
-        if (!MAGIC.contentEquals(magic)) throw UmException(ErrorCode.CORRUPT_HEADER)
+        if (!MAGIC.contentEquals(magic)) throw UmException(ErrorCode.HEADER_CHECK_FAILED)
 
         source.skipFully(2)
 

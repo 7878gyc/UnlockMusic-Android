@@ -42,6 +42,7 @@ import com.um.decrypt.ui.KeyKind
 import com.um.decrypt.ui.KeysScreen
 import com.um.decrypt.ui.PrepareScreen
 import com.um.decrypt.ui.SettingsScreen
+import com.um.decrypt.ui.SqliteKeysScreen
 import com.um.decrypt.ui.UnlockScreen
 import com.um.decrypt.ui.components.BottomTab
 import com.um.decrypt.ui.components.CapsuleBottomBar
@@ -50,12 +51,12 @@ import com.um.decrypt.ui.theme.UmTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class Screen { Unlock, Prepare, History, BatchDetail, Settings, KeysKugou, KeysKuwo, About }
+private enum class Screen { Unlock, Prepare, History, BatchDetail, Settings, KeysKugou, KeysKuwo, SqliteKeys, About }
 
 private fun backTargetOf(screen: Screen): Screen = when (screen) {
     Screen.Prepare, Screen.History, Screen.Settings -> Screen.Unlock
     Screen.BatchDetail -> Screen.History
-    Screen.KeysKugou, Screen.KeysKuwo, Screen.About -> Screen.Settings
+    Screen.KeysKugou, Screen.KeysKuwo, Screen.SqliteKeys, Screen.About -> Screen.Settings
     Screen.Unlock -> Screen.Unlock
 }
 
@@ -92,6 +93,10 @@ class MainActivity : ComponentActivity() {
             if (uris.isNotEmpty()) vm.stageFiles(uris)
         }
 
+        val pickInputDirectory = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocumentTree(),
+        ) { uri -> if (uri != null) vm.stageDirectory(uri) }
+
         val pickDirectory = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocumentTree(),
         ) { uri ->
@@ -113,6 +118,10 @@ class MainActivity : ComponentActivity() {
         val importKuwoKeys = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
         ) { uri -> if (uri != null) vm.importKuwoKeys(uri) }
+
+        val importSqliteKeys = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> if (uri != null) vm.importSqliteKeys(uri) }
 
         val exportLogs = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/zip"),
@@ -203,9 +212,11 @@ class MainActivity : ComponentActivity() {
                     screen = Screen.BatchDetail
                 },
                 onPickFiles = { pickFiles.launch(arrayOf("*/*")) },
+                onPickInputDirectory = { pickInputDirectory.launch(null) },
                 onPickOutput = { pickDirectory.launch(null) },
                 onImportKugouKeys = { importKugouKeys.launch(arrayOf("*/*")) },
                 onImportKuwoKeys = { importKuwoKeys.launch(arrayOf("*/*")) },
+                onImportSqliteKeys = { importSqliteKeys.launch(arrayOf("*/*")) },
                 onExportLogs = { exportLogs.launch("um-android-logs.zip") },
             )
         }
@@ -249,9 +260,11 @@ class MainActivity : ComponentActivity() {
         onNavigate: (Screen) -> Unit,
         onOpenBatch: (String) -> Unit,
         onPickFiles: () -> Unit,
+        onPickInputDirectory: () -> Unit,
         onPickOutput: () -> Unit,
         onImportKugouKeys: () -> Unit,
         onImportKuwoKeys: () -> Unit,
+        onImportSqliteKeys: () -> Unit,
         onExportLogs: () -> Unit,
     ) {
         Scaffold(
@@ -296,11 +309,14 @@ class MainActivity : ComponentActivity() {
                     Screen.Prepare -> PrepareScreen(
                         files = vm.stagedFiles,
                         skipped = vm.stagedSkipped,
+                        skippedDirs = vm.stagedSkippedDirs,
+                        importNotice = vm.importNotice,
                         outputPath = vm.outputPathLabel,
                         overwriteExisting = vm.overwriteExisting,
                         deleteSourceFile = vm.deleteSourceFile,
                         onBack = { onNavigate(Screen.Unlock) },
                         onPickFiles = onPickFiles,
+                        onPickDirectory = onPickInputDirectory,
                         onPickOutput = onPickOutput,
                         onRemoveFile = vm::removeStaged,
                         onClearFiles = vm::clearStaged,
@@ -329,6 +345,7 @@ class MainActivity : ComponentActivity() {
                         kugouClient = vm.kugouClient,
                         kugouKeyCount = vm.keyCount,
                         kuwoKeyCount = vm.kuwoKeyCount,
+                        sqliteKeyCount = vm.sqliteKeyCount,
                         allowKeyDiskCache = vm.allowKeyDiskCache,
                         redactLogs = vm.redactLogs,
                         autoStripQualitySuffix = vm.autoStripQualitySuffix,
@@ -338,6 +355,7 @@ class MainActivity : ComponentActivity() {
                         onKugouClientChange = vm::updateKugouClient,
                         onOpenKugouKeys = { onNavigate(Screen.KeysKugou) },
                         onOpenKuwoKeys = { onNavigate(Screen.KeysKuwo) },
+                        onOpenSqliteKeys = { onNavigate(Screen.SqliteKeys) },
                         onAllowKeyDiskCacheChange = vm::updateAllowKeyDiskCache,
                         onRedactLogsChange = vm::updateRedactLogs,
                         onAutoStripQualitySuffixChange = vm::updateAutoStripQualitySuffix,
@@ -362,6 +380,13 @@ class MainActivity : ComponentActivity() {
                         kugouClientLabel = null,
                         onImport = onImportKuwoKeys,
                         onRefresh = vm::refreshKuwoKeys,
+                        onBack = { onNavigate(Screen.Settings) },
+                    )
+
+                    Screen.SqliteKeys -> SqliteKeysScreen(
+                        status = vm.sqliteKeyStatus,
+                        count = vm.sqliteKeyCount,
+                        onImport = onImportSqliteKeys,
                         onBack = { onNavigate(Screen.Settings) },
                     )
 
