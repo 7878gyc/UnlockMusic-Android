@@ -1,3 +1,5 @@
+import java.io.File
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -10,7 +12,53 @@ val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val keystorePath: String? = localProps.getProperty("keystore.path")
+
+// 签名凭据：CI 通过环境变量注入（GitHub Actions secrets），本地可用 local.properties。
+// 环境变量优先于 local.properties；都未配置时 release 构建会明确失败，不降级到 debug 签名。
+// 支持两种路径：UM_KEYSTORE_BASE64（keystore 文件 Base64，解码到 build/ 下）或 UM_KEYSTORE_PATH。
+val envKeystoreBase64: String? = System.getenv("UM_KEYSTORE_BASE64")?.trim()?.takeIf { it.isNotEmpty() }
+val envKeystorePath: String? = System.getenv("UM_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+val envKeystoreAlias: String? = System.getenv("UM_KEYSTORE_ALIAS")?.trim()?.takeIf { it.isNotEmpty() }
+val envStorePassword: String? = System.getenv("UM_KEYSTORE_STORE_PASSWORD")
+val envKeyPassword: String? = System.getenv("UM_KEYSTORE_KEY_PASSWORD")
+
+var keystoreDecodeError: String? = null
+val decodedKeystore: File? = envKeystoreBase64?.let { raw ->
+    val bytes = runCatching {
+        Base64.getDecoder().decode(raw.filterNot { it.isWhitespace() })
+    }.getOrElse { e ->
+        keystoreDecodeError = "UM_KEYSTORE_BASE64 不是有效的 Base64：${e.message}"
+        null
+    }
+    if (bytes == null) {
+        null
+    } else {
+        val out = layout.buildDirectory.file("keystore/release.jks").get().asFile
+        out.parentFile.mkdirs()
+        out.writeBytes(bytes)
+        out
+    }
+}
+
+val keystoreFile: File? = decodedKeystore
+    ?: envKeystorePath?.let { file(it) }
+    ?: localProps.getProperty("keystore.path")?.takeIf { it.isNotBlank() }?.let { file(it) }
+val keystoreAlias: String? = (envKeystoreAlias ?: localProps.getProperty("keystore.alias"))
+    ?.takeIf { it.isNotBlank() }
+val keystoreStorePassword: String? = (envStorePassword ?: localProps.getProperty("keystore.storePassword"))
+    ?.takeIf { it.isNotBlank() }
+val keystoreKeyPassword: String? = (envKeyPassword ?: localProps.getProperty("keystore.keyPassword"))
+    ?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = keystoreFile != null &&
+    keystoreAlias != null &&
+    keystoreStorePassword != null &&
+    keystoreKeyPassword != null
+val missingSigningFields = buildList {
+    if (keystoreFile == null) add("keystore")
+    if (keystoreAlias == null) add("alias")
+    if (keystoreStorePassword == null) add("storePassword")
+    if (keystoreKeyPassword == null) add("keyPassword")
+}
 
 android {
     namespace = "com.um.decrypt"
@@ -30,12 +78,12 @@ android {
     }
 
     signingConfigs {
-        if (keystorePath != null) {
+        if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(keystorePath)
-                storePassword = localProps.getProperty("keystore.storePassword")
-                keyAlias = localProps.getProperty("keystore.alias")
-                keyPassword = localProps.getProperty("keystore.keyPassword")
+                storeFile = keystoreFile
+                storePassword = keystoreStorePassword
+                keyAlias = keystoreAlias
+                keyPassword = keystoreKeyPassword
             }
         }
     }
@@ -44,7 +92,7 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (keystorePath != null) {
+            if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -70,11 +118,16 @@ android {
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         doFirst {
-            if (keystorePath == null) {
-                throw GradleException(
-                    "缺少 release 签名配置：local.properties 需提供 keystore.path / keystore.alias / " +
-                        "keystore.storePassword / keystore.keyPassword（见 docs/prd/um-android.md 附录 A）"
-                )
+            if (!hasReleaseSigning) {
+                val hint = "缺少 release 签名配置。CI 请在仓库 Settings → Secrets and variables → Actions 配置 " +
+                    "KEYSTORE_BASE64 / KEYSTORE_ALIAS / KEYSTORE_STORE_PASSWORD / KEYSTORE_KEY_PASSWORD；" +
+                    "本地请在 local.properties 提供 keystore.path / keystore.alias / keystore.storePassword / " +
+                    "keystore.keyPassword（见 docs/prd/um-android.md 附录 A）。当前缺失：${missingSigningFields.joinToString()}。"
+                throw GradleException(listOfNotNull(keystoreDecodeError, hint).joinToString(" "))
+            }
+            val file = keystoreFile
+            if (file == null || !file.exists()) {
+                throw GradleException("release keystore 文件不存在：${keystoreFile?.absolutePath}")
             }
         }
     }

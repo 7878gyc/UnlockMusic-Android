@@ -60,6 +60,22 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
+      # release 签名：在仓库 Settings → Secrets and variables → Actions 配置
+      # KEYSTORE_BASE64 / KEYSTORE_ALIAS / KEYSTORE_STORE_PASSWORD / KEYSTORE_KEY_PASSWORD。
+      # 未配置 KEYSTORE_BASE64 时跳过本步骤，仅产出 debug APK。
+      - name: Assemble release APK
+        env:
+          UM_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          UM_KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          UM_KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          UM_KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$UM_KEYSTORE_BASE64" ]; then
+            echo "未配置 KEYSTORE_BASE64，跳过 release 签名构建（仅 debug APK）"
+            exit 0
+          fi
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
       - name: Upload debug APK
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,6 +83,14 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
+
+      - name: Upload release APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore
 
       - name: Send APK to Telegram
         continue-on-error: true
@@ -78,20 +102,27 @@ jobs:
             echo "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 未配置，跳过 Telegram 通知"
             exit 0
           fi
-          APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)
-          if [ -z "$APK" ]; then
+          # 有签名 release 时 release 与 debug 都发；否则只发 debug。
+          APKS=()
+          for apk in app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk; do
+            if [ -f "$apk" ]; then APKS+=("$apk"); fi
+          done
+          if [ ${#APKS[@]} -eq 0 ]; then
             echo "没有找到 APK，跳过"
             exit 0
           fi
           SHORT_SHA=$(echo "$GITHUB_SHA" | cut -c1-7)
-          CAPTION=$(printf 'UM-Android %s\n%s\n%s' "$SHORT_SHA" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$(basename "$APK")")
-          echo "sending $(basename "$APK")"
-          curl -sS --fail-with-body \
-            -F "chat_id=${TELEGRAM_CHAT_ID}" \
-            -F "caption=${CAPTION}" \
-            -F "document=@${APK}" \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
-          echo
+          for APK in "${APKS[@]}"; do
+            TYPE=$(basename "$(dirname "$APK")")
+            CAPTION=$(printf 'UM-Android %s %s\n%s\n%s' "$TYPE" "$SHORT_SHA" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$(basename "$APK")")
+            echo "sending $TYPE $(basename "$APK")"
+            curl -sS --fail-with-body \
+              -F "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "caption=${CAPTION}" \
+              -F "document=@${APK}" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
+            echo
+          done
           echo "Telegram 通知完成"
 
       - name: Upload test report
