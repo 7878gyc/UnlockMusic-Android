@@ -20,6 +20,7 @@ class TaskCodecTest {
             batchCreatedAt = 1_700_000_000_000,
             overwrite = true,
             deleteSource = true,
+            outputInSourceDir = true,
             state = TaskState.SUCCESS,
             errorCode = null,
             errorMessage = null,
@@ -63,6 +64,23 @@ class TaskCodecTest {
         assertEquals("old.ncm", decoded.displayName)
         assertEquals(TaskState.SUCCESS, decoded.state)
         assertEquals(0L, decoded.batchCreatedAt)
+    }
+
+    @Test
+    fun `previous fourteen field line defaults output in source dir to false`() {
+        val task = DecryptTask(
+            id = "id-old",
+            uri = "content://old/a.ncm",
+            displayName = "a.ncm",
+            outputUri = "content://out/a.mp3",
+        )
+        val line = TaskCodec.encodeTask(task).substringBeforeLast(TaskCodec.SEP)
+
+        val decoded = TaskCodec.decodeTask(line)
+
+        assertNotNull(decoded)
+        assertEquals("content://out/a.mp3", decoded!!.outputUri)
+        assertEquals(false, decoded.outputInSourceDir)
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
@@ -55,7 +56,11 @@ fun SettingsScreen(
     allowKeyDiskCache: Boolean,
     redactLogs: Boolean,
     autoStripQualitySuffix: Boolean,
+    recursiveScan: Boolean,
+    outputInSourceDir: Boolean,
     onPickOutputDir: () -> Unit,
+    onRecursiveScanChange: (Boolean) -> Unit,
+    onOutputInSourceDirChange: (Boolean) -> Unit,
     onRefreshRoot: () -> Unit,
     onConcurrencyChange: (Int) -> Unit,
     onKugouClientChange: (String) -> Unit,
@@ -87,6 +92,22 @@ fun SettingsScreen(
                 title = "默认输出目录",
                 value = outputLabel ?: "未选择",
                 onClick = onPickOutputDir,
+            )
+            RowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.FolderOpen,
+                title = "递归扫描子目录",
+                subtitle = "全局默认；开启后选择目录时扫描所有子目录",
+                checked = recursiveScan,
+                onCheckedChange = onRecursiveScanChange,
+            )
+            RowDivider()
+            SettingSwitchRow(
+                icon = Icons.Rounded.FolderOpen,
+                title = "在同目录输出",
+                subtitle = "全局默认；开启后覆盖默认输出路径，输出到源文件所在目录（需写权限）",
+                checked = outputInSourceDir,
+                onCheckedChange = onOutputInSourceDirChange,
             )
             RowDivider()
             SettingRow(

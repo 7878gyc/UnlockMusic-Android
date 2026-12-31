@@ -17,6 +17,7 @@ import com.um.decrypt.keys.RootKeyReader
 import com.um.decrypt.keys.SqliteKeyImporter
 import com.um.decrypt.keys.SqliteKeyStore
 import com.um.decrypt.keys.KuwoKeyRepository
+import com.um.decrypt.output.OutputDirectoryResolver
 import com.um.decrypt.output.SafOutput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ class AppContainer(context: Context) {
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings: SettingsStore = SettingsStore(context)
     val safOutput: SafOutput = SafOutput(context)
+    val outputDirResolver: OutputDirectoryResolver = OutputDirectoryResolver()
 
     val rootReader: RootKeyReader = RootKeyReader()
 
@@ -68,7 +70,7 @@ class AppContainer(context: Context) {
         ),
     )
 
-    val engine: DecryptEngine = DecryptEngine(context, safOutput, registry, settings)
+    val engine: DecryptEngine = DecryptEngine(context, safOutput, registry, settings, outputDirResolver)
     val queue: TaskQueue = TaskQueue(TaskStore(context), engine, scope)
 }
 

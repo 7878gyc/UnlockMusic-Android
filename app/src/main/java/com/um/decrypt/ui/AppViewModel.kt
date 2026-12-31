@@ -12,6 +12,8 @@ import androidx.lifecycle.AndroidViewModel
 import com.um.decrypt.UmApp
 import com.um.decrypt.core.ErrorCode
 import com.um.decrypt.core.LogExporter
+import com.um.decrypt.core.SafChild
+import com.um.decrypt.core.SafDirectoryScanner
 import com.um.decrypt.core.TaskLog
 import com.um.decrypt.core.UmException
 import com.um.decrypt.keys.SafKeySource
@@ -29,6 +31,7 @@ data class StagedFile(
     val uri: String,
     val displayName: String,
     val path: String,
+    val fromDirectory: Boolean = false,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -74,6 +77,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     var allowKeyDiskCache: Boolean by mutableStateOf(container.settings.allowKeyDiskCache)
         private set
+
+    /** 全局默认：选择目录时递归扫描子目录。 */
+    var recursiveScan: Boolean by mutableStateOf(container.settings.recursiveScan)
+        private set
+
+    /** 全局默认：在源文件所在目录输出，覆盖默认输出路径。 */
+    var outputInSourceDir: Boolean by mutableStateOf(container.settings.outputInSourceDir)
+        private set
+
+    /** 单次会话覆盖：仅本次「新建转换」生效，启动后重置为全局默认。 */
+    var sessionRecursiveScan: Boolean by mutableStateOf(container.settings.recursiveScan)
+        private set
+
+    /** 单次会话覆盖：仅本次「新建转换」生效，启动后重置为全局默认。 */
+    var sessionOutputInSourceDir: Boolean by mutableStateOf(container.settings.outputInSourceDir)
+        private set
+
+    private var lastInputTreeUri: Uri? = null
+    private var lastDirectorySkippedFiles = 0
+    private var lastDirectorySkippedDirs = 0
+    private var lastDirectoryTruncated = false
 
     var concurrency: Int by mutableStateOf(container.settings.concurrency)
         private set
@@ -143,64 +167,78 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 从 SAF 目录导入第一层文件；子目录只计数不递归（PRD §5.1）。 */
+    /**
+     * 从 SAF 目录导入文件。
+     *
+     * 递归与否由 [sessionRecursiveScan] 决定；重新扫描时替换上次目录扫描的结果，
+     * 保留手动单选的文件。同时静默尝试持久化写权限，供「同目录输出」使用。
+     */
     fun stageDirectory(treeUri: Uri) {
         val app = getApplication<Application>()
         val resolver = app.contentResolver
-        persistReadPermission(treeUri)
+        persistReadPermission(treeUri, alsoWrite = true)
 
         val treeId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeId)
-        val existing = stagedFiles.map { it.uri }.toMutableSet()
-        val added = ArrayList<StagedFile>()
-        var skippedFiles = 0
-        var skippedDirs = 0
-
-        resolver.query(
-            childrenUri,
-            arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-            ),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            while (cursor.moveToNext()) {
-                if (idIndex < 0 || nameIndex < 0) continue
-                val mime = if (mimeIndex >= 0) cursor.getString(mimeIndex) else null
-                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    skippedDirs++
-                    continue
-                }
-                val name = cursor.getString(nameIndex) ?: continue
-                if (EncryptedFormat.fromFileName(name) == null) {
-                    skippedFiles++
-                    continue
-                }
-                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idIndex))
-                if (!existing.add(docUri.toString())) continue
-                added.add(
-                    StagedFile(
-                        uri = docUri.toString(),
-                        displayName = name,
-                        path = SafPath.display(app, docUri.toString()),
+        val scanner = SafDirectoryScanner(
+            listChildren = { dirId ->
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId)
+                val children = ArrayList<SafChild>()
+                resolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
                     ),
-                )
-            }
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    while (cursor.moveToNext()) {
+                        if (idIndex < 0 || nameIndex < 0) continue
+                        val id = cursor.getString(idIndex) ?: continue
+                        val name = cursor.getString(nameIndex) ?: continue
+                        val mime = if (mimeIndex >= 0) cursor.getString(mimeIndex) else null
+                        children.add(SafChild(id, name, mime == DocumentsContract.Document.MIME_TYPE_DIR))
+                    }
+                }
+                children
+            },
+        )
+        val result = scanner.scan(treeId, recursive = sessionRecursiveScan)
+
+        val manual = stagedFiles.filterNot { it.fromDirectory }
+        val existing = manual.map { it.uri }.toMutableSet()
+        val added = ArrayList<StagedFile>(result.matched.size)
+        for (match in result.matched) {
+            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, match.documentId)
+            if (!existing.add(docUri.toString())) continue
+            added.add(
+                StagedFile(
+                    uri = docUri.toString(),
+                    displayName = match.displayName,
+                    path = SafPath.display(app, docUri.toString()),
+                    fromDirectory = true,
+                ),
+            )
         }
-        stagedSkipped += skippedFiles
-        stagedSkippedDirs += skippedDirs
-        stagedFiles = stagedFiles + added
+
+        stagedSkipped = stagedSkipped - lastDirectorySkippedFiles + result.skippedFiles
+        stagedSkippedDirs = stagedSkippedDirs - lastDirectorySkippedDirs + result.skippedDirs
+        lastDirectorySkippedFiles = result.skippedFiles
+        lastDirectorySkippedDirs = result.skippedDirs
+        lastDirectoryTruncated = result.truncated
+        lastInputTreeUri = treeUri
+        stagedFiles = manual + added
         importNotice = if (stagedFiles.isEmpty()) {
             TaskLog.add(
                 "WARN",
                 ErrorCode.NO_FILES_IN_DIR.code,
-                "所选目录内无可处理文件（跳过 $skippedDirs 个子目录、$skippedFiles 个不支持文件）",
+                "所选目录内无可处理文件（跳过 $stagedSkippedDirs 个子目录、$stagedSkipped 个不支持文件）" +
+                    if (lastDirectoryTruncated) "（目录过大，已截断）" else "",
             )
             "${ErrorCode.NO_FILES_IN_DIR.code} ${ErrorCode.NO_FILES_IN_DIR.message}"
         } else {
@@ -216,12 +254,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         stagedFiles = emptyList()
         stagedSkipped = 0
         stagedSkippedDirs = 0
+        lastInputTreeUri = null
+        lastDirectorySkippedFiles = 0
+        lastDirectorySkippedDirs = 0
+        lastDirectoryTruncated = false
         importNotice = null
     }
 
-    private fun persistReadPermission(uri: Uri) {
+    private fun persistReadPermission(uri: Uri, alsoWrite: Boolean = false) {
+        val app = getApplication<Application>()
         runCatching {
-            getApplication<Application>().contentResolver.takePersistableUriPermission(
+            app.contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
@@ -229,8 +272,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             TaskLog.add(
                 "WARN",
                 ErrorCode.SAF_PERMISSION_LOST.code,
-                "SAF 读权限持久化失败：${SafPath.display(getApplication(), uri.toString())}",
+                "SAF 读权限持久化失败：${SafPath.display(app, uri.toString())}",
             )
+        }
+        // 写权限可能不被 provider 授予；静默尝试，真正写入失败时由 E4001 反馈。
+        if (alsoWrite) {
+            runCatching {
+                app.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
         }
     }
 
@@ -242,20 +294,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         deleteSourceFile = value
     }
 
+    /** 全局默认：递归扫描子目录（同时作为当前会话默认值）。 */
+    fun updateRecursiveScan(value: Boolean) {
+        container.settings.recursiveScan = value
+        recursiveScan = value
+        sessionRecursiveScan = value
+    }
+
+    /** 全局默认：同目录输出（同时作为当前会话默认值）。 */
+    fun updateOutputInSourceDir(value: Boolean) {
+        container.settings.outputInSourceDir = value
+        outputInSourceDir = value
+        sessionOutputInSourceDir = value
+    }
+
+    /** 单次覆盖：递归扫描，仅本次生效；切换后立即重扫上次选择的目录。 */
+    fun updateSessionRecursiveScan(value: Boolean) {
+        if (sessionRecursiveScan == value) return
+        sessionRecursiveScan = value
+        lastInputTreeUri?.let { stageDirectory(it) }
+    }
+
+    /** 单次覆盖：同目录输出，仅本次生效。 */
+    fun updateSessionOutputInSourceDir(value: Boolean) {
+        sessionOutputInSourceDir = value
+    }
+
+    /** 进入「新建转换」页时把会话覆盖重置为全局默认。 */
+    fun resetSessionOverrides() {
+        sessionRecursiveScan = container.settings.recursiveScan
+        sessionOutputInSourceDir = container.settings.outputInSourceDir
+    }
+
     // ---- 批次 ----
 
     /**
      * 把当前配置固化为一个批次并开始解密。
      *
-     * @return 新批次 id；缺少输出目录或文件时返回 null
+     * @return 新批次 id；缺少文件或既无默认输出目录又未启用同目录输出时返回 null
      */
     fun startBatch(): String? {
-        val tree = outputTreeUri ?: return null
         val files = stagedFiles
         if (files.isEmpty()) return null
+        val tree = outputTreeUri
+        if (tree == null && !sessionOutputInSourceDir) return null
 
         val batchId = newBatchId()
         val now = System.currentTimeMillis()
+        val outputInSourceDir = sessionOutputInSourceDir
         val tasks = files.map { file ->
             DecryptTask(
                 id = UUID.randomUUID().toString(),
@@ -265,6 +351,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 batchCreatedAt = now,
                 overwrite = overwriteExisting,
                 deleteSource = deleteSourceFile,
+                outputInSourceDir = outputInSourceDir,
             )
         }
 
@@ -274,17 +361,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         runCatching {
             ContextCompat.startForegroundService(context, Intent(context, DecryptService::class.java))
         }
-        container.queue.resume(Uri.parse(tree), concurrency)
+        container.queue.resume(tree?.let { Uri.parse(it) } ?: Uri.EMPTY, concurrency)
 
-        stagedFiles = emptyList()
-        stagedSkipped = 0
-        stagedSkippedDirs = 0
-        importNotice = null
+        clearStaged()
+        resetSessionOverrides()
         return batchId
     }
 
     fun retryPending() {
-        val tree = outputTreeUri?.let { Uri.parse(it) } ?: return
+        val tree = outputTreeUri?.let { Uri.parse(it) } ?: Uri.EMPTY
         container.queue.resume(tree, concurrency)
     }
 

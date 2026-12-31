@@ -297,7 +297,10 @@ class MainActivity : ComponentActivity() {
                         outputLabel = vm.outputPathLabel,
                         historySubtitle = historySubtitle,
                         pendingCount = batches.sumOf { it.pending },
-                        onStartConversion = { onNavigate(Screen.Prepare) },
+                        onStartConversion = {
+                            vm.resetSessionOverrides()
+                            onNavigate(Screen.Prepare)
+                        },
                         onResumePending = {
                             vm.retryPending()
                             onNavigate(Screen.History)
@@ -314,6 +317,12 @@ class MainActivity : ComponentActivity() {
                         outputPath = vm.outputPathLabel,
                         overwriteExisting = vm.overwriteExisting,
                         deleteSourceFile = vm.deleteSourceFile,
+                        recursiveScan = vm.sessionRecursiveScan,
+                        outputInSourceDir = vm.sessionOutputInSourceDir,
+                        globalRecursiveScan = vm.recursiveScan,
+                        globalOutputInSourceDir = vm.outputInSourceDir,
+                        onRecursiveScanChange = vm::updateSessionRecursiveScan,
+                        onOutputInSourceDirChange = vm::updateSessionOutputInSourceDir,
                         onBack = { onNavigate(Screen.Unlock) },
                         onPickFiles = onPickFiles,
                         onPickDirectory = onPickInputDirectory,
@@ -349,7 +358,11 @@ class MainActivity : ComponentActivity() {
                         allowKeyDiskCache = vm.allowKeyDiskCache,
                         redactLogs = vm.redactLogs,
                         autoStripQualitySuffix = vm.autoStripQualitySuffix,
+                        recursiveScan = vm.recursiveScan,
+                        outputInSourceDir = vm.outputInSourceDir,
                         onPickOutputDir = onPickOutput,
+                        onRecursiveScanChange = vm::updateRecursiveScan,
+                        onOutputInSourceDirChange = vm::updateOutputInSourceDir,
                         onRefreshRoot = vm::refreshRootStatus,
                         onConcurrencyChange = vm::updateConcurrency,
                         onKugouClientChange = vm::updateKugouClient,

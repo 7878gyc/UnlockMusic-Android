@@ -47,6 +47,12 @@ fun PrepareScreen(
     outputPath: String?,
     overwriteExisting: Boolean,
     deleteSourceFile: Boolean,
+    recursiveScan: Boolean,
+    outputInSourceDir: Boolean,
+    globalRecursiveScan: Boolean,
+    globalOutputInSourceDir: Boolean,
+    onRecursiveScanChange: (Boolean) -> Unit,
+    onOutputInSourceDirChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onPickFiles: () -> Unit,
     onPickDirectory: () -> Unit,
@@ -89,7 +95,8 @@ fun PrepareScreen(
                 )
             } else {
                 Text(
-                    "已跳过 $skipped 个不支持的文件、$skippedDirs 个子目录（不递归）",
+                    "已跳过 $skipped 个不支持的文件、$skippedDirs 个子目录" +
+                        if (recursiveScan) "（已递归扫描所有子目录）" else "（未递归）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -138,17 +145,31 @@ fun PrepareScreen(
         GlassCard {
             Text("输出目录", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text(
-                outputPath ?: "未选择",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (outputPath == null) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-            )
+            if (outputInSourceDir) {
+                Text(
+                    "同目录输出：写入每个源文件所在目录（覆盖默认输出路径）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "默认输出目录：${outputPath ?: "未选择"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    outputPath ?: "未选择",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (outputPath == null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
             Spacer(Modifier.height(10.dp))
-            FlatOutlinedButton(onClick = onPickOutput, shape = RoundedCornerShape(50)) { Text("选择目录") }
+            FlatOutlinedButton(onClick = onPickOutput, shape = RoundedCornerShape(50)) { Text("选择默认目录") }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -156,6 +177,32 @@ fun PrepareScreen(
             Text("选项", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("递归扫描所有子目录", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "仅本次生效，不改变全局设置" +
+                            if (recursiveScan != globalRecursiveScan) " · 已覆盖全局" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = recursiveScan, onCheckedChange = onRecursiveScanChange)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("在同目录输出", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "仅本次生效，覆盖默认输出路径（需目标目录写权限）" +
+                            if (outputInSourceDir != globalOutputInSourceDir) " · 已覆盖全局" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = outputInSourceDir, onCheckedChange = onOutputInSourceDirChange)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("覆盖已有文件", style = MaterialTheme.typography.bodyLarge)
@@ -217,7 +264,7 @@ fun PrepareScreen(
         Spacer(Modifier.height(16.dp))
         FlatButton(
             onClick = onStart,
-            enabled = files.isNotEmpty() && outputPath != null,
+            enabled = files.isNotEmpty() && (outputInSourceDir || outputPath != null),
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(50),
         ) {

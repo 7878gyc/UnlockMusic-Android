@@ -37,6 +37,16 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_KEY_DISK, false)
         set(value) = prefs.edit().putBoolean(KEY_KEY_DISK, value).apply()
 
+    /** 选择目录时递归扫描所有子目录，默认关闭（PRD §5.1 第一层不递归）。 */
+    var recursiveScan: Boolean
+        get() = prefs.getBoolean(KEY_RECURSIVE_SCAN, false)
+        set(value) = prefs.edit().putBoolean(KEY_RECURSIVE_SCAN, value).apply()
+
+    /** 在源文件所在目录输出并覆盖默认输出路径，默认关闭。 */
+    var outputInSourceDir: Boolean
+        get() = prefs.getBoolean(KEY_OUTPUT_IN_SOURCE_DIR, false)
+        set(value) = prefs.edit().putBoolean(KEY_OUTPUT_IN_SOURCE_DIR, value).apply()
+
     private companion object {
         const val PREFS_NAME = "um_settings"
         const val KEY_OUTPUT_TREE = "output_tree_uri"
@@ -46,5 +56,7 @@ class SettingsStore(context: Context) {
         const val MAX_CONCURRENCY = 3
         const val KEY_KUGOU_CLIENT = "kugou_client"
         const val KEY_STRIP_QUALITY = "auto_strip_quality_suffix"
+        const val KEY_RECURSIVE_SCAN = "recursive_scan"
+        const val KEY_OUTPUT_IN_SOURCE_DIR = "output_in_source_dir"
     }
 }

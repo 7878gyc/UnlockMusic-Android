@@ -14,7 +14,7 @@ enum class TaskState {
  * 队列中的一条解密任务。
  *
  * `batchId` 把同一批导入的文件归为一组，历史页按批次展示。
- * `overwrite` / `deleteSource` 是批次级选项，随任务持久化以保证重跑行为一致。
+ * `overwrite` / `deleteSource` / `outputInSourceDir` 是批次级选项，随任务持久化以保证重跑行为一致。
  */
 data class DecryptTask(
     val id: String,
@@ -24,6 +24,7 @@ data class DecryptTask(
     val batchCreatedAt: Long = 0L,
     val overwrite: Boolean = false,
     val deleteSource: Boolean = false,
+    val outputInSourceDir: Boolean = false,
     val state: TaskState = TaskState.PENDING,
     val errorCode: String? = null,
     val errorMessage: String? = null,

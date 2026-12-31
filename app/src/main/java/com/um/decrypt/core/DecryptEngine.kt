@@ -6,6 +6,7 @@ import com.um.decrypt.decrypt.AudioSniff
 import com.um.decrypt.decrypt.DecryptorRegistry
 import com.um.decrypt.model.DecryptTask
 import com.um.decrypt.model.TaskState
+import com.um.decrypt.output.OutputDirectoryResolver
 import com.um.decrypt.output.OutputNaming
 import com.um.decrypt.output.SafOutput
 import com.um.decrypt.output.SourceDeleter
@@ -27,6 +28,7 @@ class DecryptEngine(
     private val output: SafOutput,
     private val registry: DecryptorRegistry,
     private val settings: SettingsStore,
+    private val outputDirResolver: OutputDirectoryResolver = OutputDirectoryResolver(),
 ) {
 
     private val outputLock = kotlinx.coroutines.sync.Mutex()
@@ -56,6 +58,26 @@ class DecryptEngine(
                     }
                 } ?: throw UmException(ErrorCode.READ_FAILED)
 
+                val directoryUri = if (task.outputInSourceDir) {
+                    val resolved = outputDirResolver.resolve(inputUri, treeUri)
+                    if (resolved == Uri.EMPTY || (resolved == treeUri && treeUri == Uri.EMPTY)) {
+                        throw UmException(
+                            ErrorCode.OUTPUT_NOT_WRITABLE,
+                            "无法解析源文件所在目录，且未设置默认输出目录：${task.displayName}",
+                        )
+                    }
+                    if (resolved == treeUri) {
+                        TaskLog.add(
+                            "WARN",
+                            ErrorCode.OUTPUT_NOT_WRITABLE.code,
+                            "未能解析源文件所在目录，回退默认输出目录：${task.displayName}",
+                        )
+                    }
+                    resolved
+                } else {
+                    treeUri
+                }
+
                 val extension = AudioSniff.extensionOrThrow(readHeadFromFile(temp, 16))
                 val baseName = OutputNaming.baseNameOf(
                     task.displayName,
@@ -64,13 +86,13 @@ class DecryptEngine(
                 // 并发解密时，命名与写入必须串行，否则两个任务可能解析出同一个输出名
                 val (finalName, outputUri) = try {
                     outputLock.withLock {
-                        val existing = output.existingNames(treeUri)
+                        val existing = output.existingNames(directoryUri)
                         val name = if (task.overwrite) {
                             "$baseName.$extension"
                         } else {
                             OutputNaming.resolve(baseName, extension) { it in existing }
                         }
-                        val uri = output.write(treeUri, name, mimeOf(extension), temp, task.overwrite)
+                        val uri = output.write(directoryUri, name, mimeOf(extension), temp, task.overwrite)
                         name to uri
                     }
                 } catch (e: Exception) {
