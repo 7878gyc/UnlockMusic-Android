@@ -33,6 +33,7 @@
 | v1.11 | 2026-12-31 | 错误码收口（21 个码全部有实际触发路径）；补齐 SAF 目录第一层导入；实现 SQLite 密钥库导入（`-wal`/`-shm` 一并复制，M4 预留）；同步实现工单状态 |
 | v1.12 | 2026-12-31 | 递归扫描子目录与「在同目录输出」两项能力；均在设置页提供全局默认、在配置页提供仅本次生效的覆盖 |
 | v1.13 | 2026-12-31 | 首次安装全屏引导流程：功能介绍 → 用户协议 → 模式选择（root / 非 root）→ Root 授权检测（兼容 KernelSU / Magisk / SukiSU）→ 欢迎页；仅新安装展示，升级与覆盖安装不展示 |
+| v1.14 | 2027-01-01 | CI 支持通过 GitHub Actions secrets 注入 release 签名（`KEYSTORE_BASE64` / alias / 两个密码），未配置时仅构建 debug；Telegram 同时发送 release 与 debug APK |
 
 ---
 
@@ -403,6 +404,23 @@ keystore.keyPassword=***
 ```
 
 **备份到 Bitwarden 的三样**：`release.jks` 文件本体、storePassword、keyPassword。缺任一项都无法覆盖升级。
+
+### CI 签名（GitHub Actions secrets）
+
+CI 不读取 `local.properties`，改由环境变量注入；Gradle 中映射关系为
+`KEYSTORE_*`（secret） → `UM_KEYSTORE_*`（env）：
+
+| Secret 名 | 内容 |
+| --- | --- |
+| `KEYSTORE_BASE64` | `release.jks` 的单行 Base64（`base64 -w0 release.jks`；macOS 用 `base64 -i … \| tr -d '\n'`） |
+| `KEYSTORE_ALIAS` | keystore alias（如 `um-android`） |
+| `KEYSTORE_STORE_PASSWORD` | storePassword |
+| `KEYSTORE_KEY_PASSWORD` | keyPassword |
+
+- 四个 secret 齐全时，push 到 `main` 额外执行 `assembleRelease`，上传 `app-release-apk` 并随 Telegram 推送；
+- `KEYSTORE_BASE64` 未配置时跳过 release 构建，仅产出 debug APK；
+- 只配置了部分时 `assembleRelease` 明确失败并列出缺失项，不降级到 debug 签名；
+- Base64 在构建时解码到 `app/build/keystore/release.jks`（已被 gitignore），不进仓库。
 
 ---
 

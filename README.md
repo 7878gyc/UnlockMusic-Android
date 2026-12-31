@@ -76,8 +76,9 @@
 - `.github/workflows/ci.yml`：每次 push 到 `main` 跑
   1. `./gradlew testDebugUnitTest`（只跑纯逻辑单测）
   2. `./gradlew assembleDebug`
-  3. 上传 `app-debug-apk` 工件
-  4. 调用 Telegram Bot API 把 APK 发到指定会话
+  3. 配置了签名 secrets 时追加 `./gradlew assembleRelease`
+  4. 上传 `app-debug-apk` / `app-release-apk` 工件
+  5. 调用 Telegram Bot API 把产出的 APK 发到指定会话
 
 从 Actions 运行页下载 `app-debug-apk` 即可安装。debug 包用 debug 签名，能装、能跑，但不能与 release 包互相覆盖升级。
 
@@ -87,7 +88,12 @@
 
 ## Release 签名
 
-release 必须用自己的 keystore，缺失时构建会明确失败（不会静默降级成 debug 签名）。
+release 必须用自己的 keystore，缺失时构建会明确失败（不会静默降级成 debug 签名）。签名凭据有两个来源，**环境变量优先于 `local.properties`**：
+
+- CI：GitHub Actions secrets → 环境变量 `UM_KEYSTORE_*`（下面详述）
+- 本地：`local.properties` 的 `keystore.*` 四项
+
+### 1. 生成 keystore（已有可跳过）
 
 ```bash
 mkdir -p ~/.android-signing/um-android
@@ -97,11 +103,51 @@ keytool -genkeypair -v \
   -storetype PKCS12
 ```
 
-把 `local.properties.example` 复制为 `local.properties` 并填好四项。**备份三样到密码管理器**：`.jks` 文件本体、storePassword、keyPassword——少任何一样都无法覆盖升级。
+### 2. 在 GitHub Actions 填写签名 secrets
+
+先把 keystore 转成**单行** Base64（不要带换行和引号）：
+
+```bash
+# Linux
+base64 -w0 ~/.android-signing/um-android/release.jks > keystore.b64
+# macOS
+base64 -i ~/.android-signing/um-android/release.jks | tr -d '\n' > keystore.b64
+```
+
+```powershell
+# Windows PowerShell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android-signing\um-android\release.jks")) |
+  Set-Content -NoNewline keystore.b64
+```
+
+打开仓库 **Settings → Secrets and variables → Actions → New repository secret**，新增四个 secret：
+
+| Secret 名 | 填写内容 |
+| --- | --- |
+| `KEYSTORE_BASE64` | `keystore.b64` 的全部内容（单行 Base64，勿带引号/空格） |
+| `KEYSTORE_ALIAS` | keystore 的 alias（与生成命令一致，例如 `um-android`；可用 `keytool -list -keystore release.jks` 查看） |
+| `KEYSTORE_STORE_PASSWORD` | 生成 keystore 时输入的 storePassword |
+| `KEYSTORE_KEY_PASSWORD` | keyPassword（PKCS12 通常与 storePassword 相同） |
+
+CI 的 `Assemble release APK` 步骤会把它们映射为 `UM_KEYSTORE_BASE64` / `UM_KEYSTORE_ALIAS` / `UM_KEYSTORE_STORE_PASSWORD` / `UM_KEYSTORE_KEY_PASSWORD` 传给 Gradle：
+
+- **四个都配置**：push 到 `main` 时额外执行 `./gradlew assembleRelease`，产出 `app-release.apk` 并上传 `app-release-apk` 工件；
+- **只配了部分**（例如漏了 alias）：`assembleRelease` 会失败并在日志里列出缺失项；
+- **`KEYSTORE_BASE64` 未配置**：跳过 release 构建，仅产出 debug APK，不影响现有 CI。
+
+`UM_KEYSTORE_BASE64` 会在构建时解码到 `app/build/keystore/release.jks`（`build/` 已 gitignore，不进仓库）；也支持 `UM_KEYSTORE_PATH` 直接指向已有文件。
+
+> 注意：deploy key/secrets 一旦泄露请立即更换 keystore，因为持有签名密钥的人可以伪造覆盖升级包。生成 `keystore.b64` 后建议删除该临时文件。
+
+### 3. 本地签名（可选）
+
+把 `local.properties.example` 复制为 `local.properties` 并填好四项（`keystore.path` / `keystore.alias` / `keystore.storePassword` / `keystore.keyPassword`）。
+
+**备份三样到密码管理器**：`.jks` 文件本体、storePassword、keyPassword——少任何一样都无法覆盖升级。
 
 ## 构建产物推送到 Telegram
 
-CI 在 `assembleDebug` 之后会调用 Telegram Bot API，把 APK 发到指定会话。
+CI 在 APK 构建之后会调用 Telegram Bot API，把产出的 APK 发到指定会话（配置了签名时同时发送 release 与 debug；未配置时只发 debug）。
 
 在仓库 **Settings → Secrets and variables → Actions** 添加两个 secret：
 
@@ -121,7 +167,7 @@ CI 在 `assembleDebug` 之后会调用 Telegram Bot API，把 APK 发到指定�
 - 两个 secret 都没配时，该步骤自动跳过，不影响构建；
 - 发送失败只会在日志里报错，**不会把构建标红**（`continue-on-error`）；
 - Bot API 单文件上限 50 MB，当前 debug APK 约 17 MB；
-- 只上传 debug 包；release 包仍走本地签名流程。
+- 每个 APK 单独发送，caption 首行标明 `release` 或 `debug`。debug 与 release 签名不同，不能互相覆盖安装。
 
 ## 已知限制
 
