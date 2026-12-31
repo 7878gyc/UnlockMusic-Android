@@ -1,6 +1,6 @@
 # 06 扁平输出与重名策略
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -27,3 +27,9 @@ Status: ready-for-agent
 ## 依赖
 
 01；被 02/03/04/05 依赖。
+
+## 实现记录（2026-12-31）
+
+- 已合入：`SafOutput`（DocumentsContract 直写）、`OutputNaming`（重名递增、音质后缀开关）、`DecryptEngine` 内部 `.part` 临时文件与清理、`SourceDeleter`。
+- 输出异常统一映射：不可写 `E4001`、命名冲突 `E4002`、空间不足 `E4003`、OOM `E5001`、中断 `E5002`；源文件删除失败日志改用 `E4001` 枚举而非硬编码字符串。
+- 覆盖/删除源二次确认在 `PrepareScreen`。

@@ -1,6 +1,6 @@
 # 01 项目骨架与构建配置
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -29,3 +29,8 @@ Status: ready-for-agent
 ## 备注
 
 用户自行用 `keytool` 生成 keystore 并备份到 Bitwarden；本工单不生成、不接触密码。
+
+## 实现记录（2026-12-31）
+
+- 已合入：Gradle KTS + version catalog、`compileSdk/targetSdk 36`、Compose、`local.properties.example`、缺 release 签名配置时明确报错、`ci.yml`。
+- 本地验证：`./gradlew testDebugUnitTest assembleDebug` 通过；release 签名 + `apksigner verify` 需用户自备 keystore 后在真机/本地执行。

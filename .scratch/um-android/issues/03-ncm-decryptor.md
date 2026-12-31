@@ -1,6 +1,6 @@
 # 03 NcmDecryptor（网易云 .ncm）
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -27,3 +27,9 @@ Status: ready-for-agent
 ## 依赖
 
 01。可与 02 并行开发（接口先定）。
+
+## 实现记录（2026-12-31）
+
+- 已合入：`NcmDecryptor` 流式解密、`cover_frame_len` 3.x 分支、容器魔数嗅探。
+- 错误码区分：头部为空/过短 `E1003`，magic 校验失败 `E3001`，密钥解析失败 `E2004`，解密后魔数不符 `E3002`。
+- 真机实测：`.ncm` 已通过（PRD v1.2）；其余样本待补（工单 13）。

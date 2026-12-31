@@ -1,6 +1,6 @@
 # 11 密钥通道：RootKeyProvider + ManualImportKeyProvider（M2）
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -53,3 +53,9 @@ Status: ready-for-agent
 ## 实现状态（2026-12-13）
 
 三级回退、MMKV 解析、Keystore 加密落盘已合入；待真机验证 root 授权与读取。
+
+## 实现记录（2026-12-31）
+
+- 根因修复：`RootKeyReader` 增加 `RootFailureClassifier` 与 `RootReadOutcome`，先用 `su -M -c id` 探测区分 `E2001`，再按 shell 输出区分 `E2002`（路径不存在）与 `E2003`（SELinux/权限/超时/空内容）；不再一律报 `E2002`。
+- MMKV 手动导入现统一走 `SafKeySource`，保留 32 MB 上限与 `E2004` 映射；切换/关闭“密钥加密落盘”时清空已加密文件（补齐工单验收 #6）。
+- SQLite 导入通道（PRD §5.6 `audio_file_ekey_table`）已实现，详见工单 12；真机 root 与无 root 场景验证见工单 13。

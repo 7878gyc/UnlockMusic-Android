@@ -1,6 +1,6 @@
 # 08 日志、错误码与三屏 UI
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -29,3 +29,9 @@ Status: ready-for-agent
 ## 依赖
 
 01；与 07 并行。
+
+## 实现记录（2026-12-31）
+
+- 已合入：21 个稳定错误码（`ErrorCode`）、`TaskLog`/`LogExporter` ZIP 脱敏导出、日志浮层。
+- 本次补齐实际抛出路径：`E1004`（目录无文件）、`E1005`（SAF 权限持久化失败）、`E2001`（root 未授权）、`E2003`（密钥不可读/超时）、`E2006`（SQLite 导入库不完整）、`E3001`（加密头 magic 校验失败）、`E4001/E4002/E4003`（输出失败细分），并新增 `ErrorCodeTest`。
+- UI 已从三屏扩展为 8 页（新增配置、历史、批次详情、密钥管理、SQLite 密钥库、关于）与预测性返回；与 PRD v1.6–v1.10 一致。

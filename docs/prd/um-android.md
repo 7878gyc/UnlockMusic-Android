@@ -30,6 +30,7 @@
 | v1.8 | 2026-12-19 | 预测性返回预览动画；`<queries>` 修复外部 App 唤起；新增"自动删除音质后缀"开关 |
 | v1.9 | 2026-12-19 | 预测性返回简化：仅系统派发真实进度时才有动画；补 LICENSE 与 README |
 | v1.10 | 2026-12-19 | 适配深色模式：半透明 Surface/Scaffold 显式指定 onSurface 内容色，修复标题不可见 |
+| v1.11 | 2026-12-31 | 错误码收口（21 个码全部有实际触发路径）；补齐 SAF 目录第一层导入；实现 SQLite 密钥库导入（`-wal`/`-shm` 一并复制，M4 预留）；同步实现工单状态 |
 
 ---
 
@@ -227,10 +228,11 @@ interface KeyProvider {
 
 **ManualImportKeyProvider**（M2）：
 
-- **只接受两类输入**：MMKV 原始文件、SQLite 数据库（`audio_file_ekey_table` 所在库）。**不支持明文 key 文本**（可靠性无法保证）。
-- 导入后先复制到 `cacheDir/keys/<uuid>/` 再解析；SQLite 必须连同 `-wal` / `-shm` 一起复制，否则读到旧数据。
+- **只接受两类输入**：MMKV 原始文件、SQLite 数据库（`audio_file_ekey_table` 所在库，即 QQ 音乐 Android 端 `player_process_db`，供 M4 使用）。**不支持明文 key 文本**（可靠性无法保证）。
+- 导入后先复制到 `cacheDir/keys/<uuid>/` 再解析；SQLite 必须连同 `-wal` / `-shm` 一起复制，否则读到旧数据。伴随文件缺失或不可复制报 `E2006`；WAL 模式下若 SAF provider 无法解析同目录伴随文件，同样报 `E2006`。
 - MMKV 需真实文件路径（mmap + flock），不能直接打开 `content://`；拷贝正在写入的库可能不一致，需提示用户先退出源 App。
-- 解析完成后立即删除临时副本。
+- 解析完成后立即删除临时副本；单文件上限 32 MB，超限或空表报 `E2004`。
+- root 读取失败按原因区分：`su -M -c id` 探测失败 → `E2001`；路径不存在 → `E2002`；SELinux/权限/超时/空内容 → `E2003`。
 
 **FallbackChain**：Root → Manual → 失败提示（附错误码与下一步指引）。
 

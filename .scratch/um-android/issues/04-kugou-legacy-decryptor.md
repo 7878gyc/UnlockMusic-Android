@@ -1,6 +1,6 @@
 # 04 KugouLegacyDecryptor（酷狗 .kgm/.kgma/.vpr/.kge）
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -30,3 +30,9 @@ Status: ready-for-agent
 
 - `.kgm`：✅ 真机解密成功，播放器可播、时长一致。
 - `.kgma` / `.vpr` / `.kge`：⚠️ 暂无样本，未验证；按实验性对待，不阻塞 M1 验收。
+
+## 实现记录（2026-12-31）
+
+- 已合入：`KgmDecryptor(vpr = false/true)` + `KgmTables`，覆盖 `.kgm` / `.kgma` / `.vpr` / `.kge`；与 `.kgg` 通过 0x14 的 cryptoVersion 分流。
+- 头部 magic 校验失败改报 `E3001`，头部长度非法报 `E1003`。
+- 样本验证待补，见工单 13。

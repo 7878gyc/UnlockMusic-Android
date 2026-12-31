@@ -1,6 +1,6 @@
 # 02 SAF 导入与格式识别
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -25,3 +25,9 @@ Status: ready-for-agent
 ## 依赖
 
 01。
+
+## 实现记录（2026-12-31）
+
+- 已合入：SAF 多选文件 + 目录第一层导入（本次补齐 `AppViewModel.stageDirectory`）、子目录计数与 UI 提示、持久化读权限、扩展名分类 + 魔数识别。
+- 错误码补齐：目录内无可处理文件报 `E1004`；SAF 权限持久化失败记 `E1005` 日志；未知格式在 `DecryptEngine` 报 `E1002`。
+- 真机验证项（URI 重启可读、子目录提示）见工单 13。

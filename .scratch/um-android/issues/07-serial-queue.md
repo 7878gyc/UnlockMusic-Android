@@ -1,6 +1,6 @@
 # 07 串行任务队列（持久化 + 前台服务）
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -26,3 +26,8 @@ Status: ready-for-agent
 ## 依赖
 
 01、06。
+
+## 实现记录（2026-12-31）
+
+- 已合入：`TaskQueue` + `TaskStore` + `TaskCodec` + `DecryptService` 前台服务；按批次聚合历史，进程重启后需手动点“继续”。
+- 与原始工单的差异：并发从固定 1 升级为 1/2/3 可配（PRD v1.7）；输出命名与写入由 `Mutex` 串行化避免竞争。

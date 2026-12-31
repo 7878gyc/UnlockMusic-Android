@@ -1,6 +1,6 @@
 # 10 KugouKggDecryptor（酷狗 .kgg/.kgg.flac，M2）
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -30,3 +30,8 @@ Status: ready-for-agent
 ## 实现状态（2026-12-13）
 
 实现已合入，CI 绿；**待真机验证**：keyId 与 MMKV audioHash 是否一致。
+
+## 实现记录（2026-12-31）
+
+- 已合入：`KggHeader`、`EkeyUnwrapper`、`Qmc2Cipher`、`KugouKggDecryptor`，并已在 PRD v1.4 记录真机 PCM MD5 一致验收。
+- magic 校验失败改报 `E3001`；cryptoVersion 非 5 报 `E3003`；键缺失报 `E2005`；容器魔数不符报 `E3002`。

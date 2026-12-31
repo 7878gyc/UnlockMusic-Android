@@ -1,6 +1,6 @@
 # 05 KuwoDecryptor（酷我普通 .kwm）
 
-Status: ready-for-agent
+Status: resolved
 
 ## 目标
 
@@ -26,3 +26,9 @@ Status: ready-for-agent
 ## 实测状态（2026-12-12）
 
 - ⚠️ 暂无 `.kwm` 样本，未验证；按实验性对待，不阻塞 M1 验收。
+
+## 实现记录（2026-12-31）
+
+- 已合入：`KuwoHeader` + `KwmDecryptor`（v1 免密钥、v2 复用 QMC2 与酷我 MMKV 密钥通道），不支持的版本报 `E3003`。
+- 头部 magic 校验失败改报 `E3001`，头部长度不足报 `E1003`，解出魔数不符报 `E3002`。
+- `.kwm` v1 与 v2 均待样本/真机验证，见工单 13。
