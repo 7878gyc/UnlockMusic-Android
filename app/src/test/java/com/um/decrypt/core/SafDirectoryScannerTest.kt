@@ -22,7 +22,7 @@ class SafDirectoryScannerTest {
             SafChild("root/sub1/deep/c.kwm", "c.kwm", false),
         ),
         "root/sub2" to listOf(
-            SafChild("root/sub2/d.flac", "d.flac", false),
+            SafChild("root/sub2/d.kgg", "d.kgg", false),
         ),
     )
 
@@ -43,7 +43,7 @@ class SafDirectoryScannerTest {
         val result = scanner().scan("root", recursive = true)
 
         assertEquals(
-            listOf("root/a.ncm", "root/sub1/b.kgg", "root/sub2/d.flac", "root/sub1/deep/c.kwm"),
+            listOf("root/a.ncm", "root/sub1/b.kgg", "root/sub2/d.kgg", "root/sub1/deep/c.kwm"),
             result.matched.map { it.documentId },
         )
         assertEquals(1, result.skippedFiles)
