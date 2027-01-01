@@ -107,7 +107,7 @@ jobs:
       # 从本次起，push main 且签名 release 构建成功时，创建/更新 GitHub Release，
       # 以 CHANGELOG.md 中当前版本段落作为更新日志，并附上 release APK。
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

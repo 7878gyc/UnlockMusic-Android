@@ -17,5 +17,11 @@ Status: resolved
 
 - [x] 图标各密度资源与自适应配置落盘
 - [x] `CHANGELOG.md` 1.0.0 功能介绍与 APK 内展示
-- [x] CI 构建 release 并创建 Release `v1.0.0`，附更新日志与 APK
+- [x] CI 构建 release 并创建 Release `v1.0.0`，附更新日志与 APK（待 `KEYSTORE_BASE64` 修正后生效）
 - [ ] 真机检查图标在深浅色与不同 launcher 形状下的裁切效果
+
+## 排错记录
+
+CI 首次构建 release 时 `packageRelease` 报 `KeytoolException: Failed to read key ...: null` / `EOFException`。
+只读诊断发现解码后的 `release.jks` 为 2739 字节，但 PKCS12 ASN.1 头 `30820abe` 声明内容长度 2750 字节（含头至少 2754 字节），即缺少至少 15 字节，说明 `KEYSTORE_BASE64` 内容被截断或未完整复制。
+同时为 `copyChangelog` 生成目录补齐了 `merge*Assets` 与 `lintVital*` 任务的显式依赖，并通过 `KeyStore.getInstance(File, char[])` 校验私钥密码（PKCS12 下 storePassword 与 keyPassword 相同可自动回退）。
