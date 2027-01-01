@@ -91,7 +91,12 @@ jobs:
           echo "keystore_exists=$([ -f "$KS" ] && echo yes || echo no)"
           if [ ! -f "$KS" ]; then exit 0; fi
           echo "keystore_bytes=$(wc -c < "$KS")"
+          echo "magic_hex=$(od -An -tx1 -N8 "$KS" | tr -d ' \n')"
           echo "configured_alias=$UM_KEYSTORE_ALIAS"
+          echo "--- try PKCS12 storePassword ---"
+          keytool -list -storetype PKCS12 -keystore "$KS" -storepass "$UM_KEYSTORE_STORE_PASSWORD" 2>&1 | head -6
+          echo "--- try JKS storePassword ---"
+          keytool -list -storetype JKS -keystore "$KS" -storepass "$UM_KEYSTORE_STORE_PASSWORD" 2>&1 | head -6
           echo "--- aliases readable with storePassword ---"
           keytool -list -keystore "$KS" -storepass "$UM_KEYSTORE_STORE_PASSWORD" 2>&1 | head -20
           echo "--- key read check with keyPassword ---"
