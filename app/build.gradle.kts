@@ -64,20 +64,17 @@ val missingSigningFields = buildList {
 // PKCS12 keystore 的 keyPassword 通常与 storePassword 相同；
 // 若填写的 keyPassword 无法读取私钥，就用 storePassword 再试一次，避免误填导致发布失败。
 // 两者都失败时保留原值，由 Gradle 报出明确错误。
-val effectiveKeyPassword: String? = if (
-    keystoreFile != null && keystoreAlias != null &&
-    keystoreStorePassword != null && keystoreKeyPassword != null
-) {
-    runCatching {
-        val ks = KeyStore.getInstance(keystoreFile, keystoreStorePassword.toCharArray())
-        if (ks.getKey(keystoreAlias, keystoreKeyPassword.toCharArray()) != null) {
-            keystoreKeyPassword
-        } else {
-            keystoreStorePassword
+val effectiveKeyPassword: String? = keystoreFile?.let { ksFile ->
+    keystoreAlias?.let { alias ->
+        keystoreStorePassword?.let { storePass ->
+            keystoreKeyPassword?.let { keyPass ->
+                runCatching {
+                    val ks = KeyStore.getInstance(ksFile, storePass.toCharArray())
+                    if (ks.getKey(alias, keyPass.toCharArray()) != null) keyPass else storePass
+                }.getOrDefault(keyPass)
+            }
         }
-    }.getOrDefault(keystoreKeyPassword)
-} else {
-    keystoreKeyPassword
+    }
 }
 
 android {
