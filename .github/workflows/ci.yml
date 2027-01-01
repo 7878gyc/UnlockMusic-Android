@@ -79,6 +79,26 @@ jobs:
           fi
           ./gradlew assembleRelease --no-daemon --stacktrace
 
+      # 仅当 release 签名失败时输出只读诊断（绝不打印密码内容）
+      - name: Diagnose release keystore
+        if: failure() && github.event_name == 'push'
+        env:
+          UM_KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          UM_KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          UM_KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          KS=app/build/keystore/release.jks
+          echo "keystore_exists=$([ -f "$KS" ] && echo yes || echo no)"
+          if [ ! -f "$KS" ]; then exit 0; fi
+          echo "keystore_bytes=$(wc -c < "$KS")"
+          echo "configured_alias=$UM_KEYSTORE_ALIAS"
+          echo "--- aliases readable with storePassword ---"
+          keytool -list -keystore "$KS" -storepass "$UM_KEYSTORE_STORE_PASSWORD" 2>&1 | head -20
+          echo "--- key read check with keyPassword ---"
+          keytool -exportcert -alias "$UM_KEYSTORE_ALIAS" -keystore "$KS" \
+            -storepass "$UM_KEYSTORE_STORE_PASSWORD" -keypass "$UM_KEYSTORE_KEY_PASSWORD" \
+            -file /dev/null 2>&1 | head -10
+
       # 从本次起，push main 且签名 release 构建成功时，创建/更新 GitHub Release，
       # 以 CHANGELOG.md 中当前版本段落作为更新日志，并附上 release APK。
       - name: Publish GitHub Release
