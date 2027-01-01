@@ -77,10 +77,11 @@
   1. `./gradlew testDebugUnitTest`（只跑纯逻辑单测）
   2. `./gradlew assembleDebug`
   3. 配置了签名 secrets 时追加 `./gradlew assembleRelease`
-  4. 上传 `app-debug-apk` / `app-release-apk` 工件
-  5. 调用 Telegram Bot API 把产出的 APK 发到指定会话
+  4. push 到 `main` 且 release 构建成功时，发布/更新 GitHub Release `v<versionName>`，以 `CHANGELOG.md` 当前版本段落为更新日志，并附上 `app-release.apk`
+  5. 上传 `app-debug-apk` / `app-release-apk` 工件
+  6. 调用 Telegram Bot API 把产出的 APK 发到指定会话
 
-从 Actions 运行页下载 `app-debug-apk` 即可安装。debug 包用 debug 签名，能装、能跑，但不能与 release 包互相覆盖升级。
+从 Actions 运行页或 [Releases](../../releases) 下载 release APK 安装；`app-debug-apk` 仅供测试，debug 包与 release 包不能互相覆盖升级。应用「关于」页会展示 `CHANGELOG.md` 中当前版本的更新日志。
 
 **触发规则**：只有代码变更才会跑构建。`**.md`、`docs/**`、`.scratch/**`、`NOTICE`、`LICENSE`
 的改动**不会触发**任何 workflow；`.github/workflows/**` 自身的改动仍会触发一次，用来校验工作流语法。

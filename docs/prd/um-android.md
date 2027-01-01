@@ -34,6 +34,7 @@
 | v1.12 | 2026-12-31 | 递归扫描子目录与「在同目录输出」两项能力；均在设置页提供全局默认、在配置页提供仅本次生效的覆盖 |
 | v1.13 | 2026-12-31 | 首次安装全屏引导流程：功能介绍 → 用户协议 → 模式选择（root / 非 root）→ Root 授权检测（兼容 KernelSU / Magisk / SukiSU）→ 欢迎页；仅新安装展示，升级与覆盖安装不展示 |
 | v1.14 | 2027-01-01 | CI 支持通过 GitHub Actions secrets 注入 release 签名（`KEYSTORE_BASE64` / alias / 两个密码），未配置时仅构建 debug；Telegram 同时发送 release 与 debug APK |
+| v1.15 | 2027-01-01 | 启用应用图标（adaptive icon + 各密度 launcher 图标）；版本升至 1.0.0（versionCode 2）；CI 在 push main 时发布带签名的 GitHub Release，以 `CHANGELOG.md` 当前版本段落为更新日志，APK 内「关于」页同步展示 |
 
 ---
 
