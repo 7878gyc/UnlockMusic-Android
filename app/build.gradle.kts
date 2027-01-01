@@ -127,7 +127,7 @@ val copyChangelog by tasks.registering(Copy::class) {
 }
 tasks.configureEach {
     if (name == "mergeDebugAssets" || name == "mergeReleaseAssets" ||
-        name.contains("LintVitalReportModel")
+        name.contains("LintVital")
     ) {
         dependsOn(copyChangelog)
     }
