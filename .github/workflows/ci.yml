@@ -12,6 +12,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -75,6 +78,45 @@ jobs:
             exit 0
           fi
           ./gradlew assembleRelease --no-daemon --stacktrace
+
+      # 从本次起，push main 且签名 release 构建成功时，创建/更新 GitHub Release，
+      # 以 CHANGELOG.md 中当前版本段落作为更新日志，并附上 release APK。
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)
+          if [ -z "$APK" ]; then
+            echo "未找到 release APK，跳过发布"
+            exit 0
+          fi
+          VER=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -1)
+          if [ -z "$VER" ]; then
+            echo "无法从 app/build.gradle.kts 读取 versionName"
+            exit 1
+          fi
+          TAG="v$VER"
+          awk -v heading="## $VER" '
+            $0 ~ /^## / {
+              if (found) exit
+              if ($0 == heading) { found = 1; next }
+            }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "CHANGELOG.md 中缺少 $VER 段落，拒绝发布空日志"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "更新已有 Release $TAG"
+            gh release edit "$TAG" --notes-file release-notes.md
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            echo "创建 Release $TAG"
+            gh release create "$TAG" "$APK" --title "UM-Android $VER" --notes-file release-notes.md
+          fi
 
       - name: Upload debug APK
         if: always()

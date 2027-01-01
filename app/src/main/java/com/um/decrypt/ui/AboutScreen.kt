@@ -15,14 +15,24 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.um.decrypt.BuildConfig
+import com.um.decrypt.core.currentVersionNotes
 import com.um.decrypt.ui.components.GlassCard
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val notes = remember {
+        val raw = runCatching {
+            context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+        currentVersionNotes(raw, BuildConfig.VERSION_NAME)
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -51,6 +61,19 @@ fun AboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     "仅用于管理个人已购或已下载的音乐。",
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+
+        if (notes.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            GlassCard {
+                Text("更新日志 · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         Spacer(Modifier.height(16.dp))
