@@ -126,7 +126,9 @@ val copyChangelog by tasks.registering(Copy::class) {
     into(layout.buildDirectory.dir("generated/assets/changelog"))
 }
 tasks.configureEach {
-    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") {
+    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets" ||
+        name.contains("LintVitalReportModel")
+    ) {
         dependsOn(copyChangelog)
     }
 }
