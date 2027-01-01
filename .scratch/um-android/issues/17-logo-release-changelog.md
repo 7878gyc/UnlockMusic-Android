@@ -17,7 +17,7 @@ Status: resolved
 
 - [x] 图标各密度资源与自适应配置落盘
 - [x] `CHANGELOG.md` 1.0.0 功能介绍与 APK 内展示
-- [x] CI 构建 release 并创建 Release `v1.0.0`，附更新日志与 APK（待 `KEYSTORE_BASE64` 修正后生效）
+- [x] CI 构建 release 并创建 Release `v1.0.0`，附更新日志与 APK（已发布：`UM-Android 1.0.0`，`app-release.apk` 约 11.9 MB）
 - [ ] 真机检查图标在深浅色与不同 launcher 形状下的裁切效果
 
 ## 排错记录
