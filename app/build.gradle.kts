@@ -1,4 +1,5 @@
 import java.io.File
+import java.security.KeyStore
 import java.util.Base64
 import java.util.Properties
 
@@ -60,6 +61,25 @@ val missingSigningFields = buildList {
     if (keystoreKeyPassword == null) add("keyPassword")
 }
 
+// PKCS12 keystore 的 keyPassword 通常与 storePassword 相同；
+// 若填写的 keyPassword 无法读取私钥，就用 storePassword 再试一次，避免误填导致发布失败。
+// 两者都失败时保留原值，由 Gradle 报出明确错误。
+val effectiveKeyPassword: String? = if (
+    keystoreFile != null && keystoreAlias != null &&
+    keystoreStorePassword != null && keystoreKeyPassword != null
+) {
+    runCatching {
+        val ks = KeyStore.getInstance(keystoreFile, keystoreStorePassword.toCharArray())
+        if (ks.getKey(keystoreAlias, keystoreKeyPassword.toCharArray()) != null) {
+            keystoreKeyPassword
+        } else {
+            keystoreStorePassword
+        }
+    }.getOrDefault(keystoreKeyPassword)
+} else {
+    keystoreKeyPassword
+}
+
 android {
     namespace = "com.um.decrypt"
     compileSdk = 36
@@ -89,7 +109,7 @@ android {
                 storeFile = keystoreFile
                 storePassword = keystoreStorePassword
                 keyAlias = keystoreAlias
-                keyPassword = keystoreKeyPassword
+                keyPassword = effectiveKeyPassword
             }
         }
     }
