@@ -101,7 +101,7 @@ jobs:
           awk -v heading="## $VER" '
             $0 ~ /^## / {
               if (found) exit
-              if ($0 == heading) { found = 1; next }
+              if ($0 ~ ("^" heading "([[:space:]]|$)")) { found = 1; next }
             }
             found { print }
           ' CHANGELOG.md > release-notes.md

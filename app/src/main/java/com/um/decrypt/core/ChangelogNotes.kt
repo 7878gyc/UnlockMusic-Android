@@ -7,7 +7,8 @@ fun currentVersionNotes(changelog: String, version: String): String {
     val out = StringBuilder()
     for (line in changelog.lineSequence()) {
         if (!found) {
-            if (line.trim() == heading) found = true
+            val trimmed = line.trim()
+            if (trimmed == heading || trimmed.startsWith("$heading ")) found = true
             continue
         }
         if (line.startsWith("## ")) break
