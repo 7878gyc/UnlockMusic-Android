@@ -68,8 +68,14 @@ android {
         applicationId = "com.um.decrypt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(layout.buildDirectory.dir("generated/assets/changelog"))
+        }
     }
 
     buildFeatures {
@@ -111,6 +117,17 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// 把仓库根的 CHANGELOG.md 同步进 APK assets，供「关于」页展示当前版本更新日志。
+val copyChangelog by tasks.registering(Copy::class) {
+    from(rootProject.file("CHANGELOG.md"))
+    into(layout.buildDirectory.dir("generated/assets/changelog"))
+}
+tasks.configureEach {
+    if (name == "mergeDebugAssets" || name == "mergeReleaseAssets") {
+        dependsOn(copyChangelog)
     }
 }
 
